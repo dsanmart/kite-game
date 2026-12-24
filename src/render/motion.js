@@ -28,7 +28,7 @@ export class Motion {
   done(name) { const e = this.now; return !e || (e.name === name && !e.c.loop && e.t >= length(name) - .05); }
   sample(dt) {
     const o = this.mix; o.q.fill(0); o.r[0] = o.r[1] = o.r[2] = o.c[0] = o.c[1] = 0; let sum = 0; for (const e of this.on) { e.w = clamp(e.w + (e.goal ? 1 : -1) * dt / Math.max(.01, e.fade), 0, 1); sum += sm(0, 1, e.w); } this.on = this.on.filter(e => e.goal || e.w > 0);
-    for (const e of this.on) { const w = sm(0, 1, e.w) / (sum || 1); if (e.name === 'gait') this.gait(o, e, w, dt); else { e.t += dt * e.rate; if (w > 0) add(o, e.c, e.t, w, e.c.loop || this.travel !== false); } }
+    for (const e of this.on) { const w = sm(0, 1, e.w) / (sum || 1); if (e.name === 'gait') this.gait(o, e, w, dt); else { e.t += dt * e.rate; if (w > 0) add(o, e.c, e.t, w, e.c.loop || (e.travel ?? this.travel) !== false); } }
     for (let n = 0; n < N; n++) { const p = n * 4; this.q[BONES[n]].set(o.q[p], o.q[p + 1], o.q[p + 2], o.q[p + 3]).normalize(); } return o;
   }
   gait(o, e, w, dt) {

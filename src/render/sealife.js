@@ -1,7 +1,7 @@
 // Life in the water, seen only now and then: flying fish that burst out ahead of you, whales far out that blow, roll,
 // show their tail and sometimes breach, and shoals and jellyfish under the surface where the water is clear.
 import * as THREE from '../../vendor/three.module.js';
-import { SKY, skyGLSL } from './common.js';
+import { SKY, skyGLSL, shoreGLSL } from './common.js';
 import { shoreLine, pierAt, depthAt, BAR } from '../sim/spot.js';
 const V3 = THREE.Vector3, Q4 = THREE.Quaternion, v = (x = 0, y = 0, z = 0) => new V3(x, y, z), C = c => new THREE.Color(c), TAU = Math.PI * 2, clamp = (x, a, b) => Math.min(b, Math.max(a, x)), sm = (a, b, x) => { x = clamp((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); }, mix = (a, b, t) => a + (b - a) * t, R = (a = 0, b = 1) => a + Math.random() * (b - a);
 // a body made of rings, nose at +X. at(u): { x, y, w, h, b } centre, half sizes and belly factor. col(u, a, th): a = 0 on the back, 1 on the belly
@@ -43,9 +43,10 @@ function under(geo, n, alpha, wag) {
   const g = new THREE.InstancedBufferGeometry(); for (const k of ['position', 'normal', 'color']) g.setAttribute(k, geo.attributes[k]); const A = new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4), B = new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4); for (const x of [A, B]) x.setUsage(THREE.DynamicDrawUsage); g.setAttribute('A', A); g.setAttribute('B', B); g.instanceCount = 0;
   const u = { ...SKY, uT: { value: 0 } }, m = new THREE.Mesh(g, new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, uniforms: u, vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide,
     // A: position, size.  B: heading, pitch, phase, height of the sea above it
-    vertexShader: `in vec4 A, B; uniform float uT; out vec3 vC, vN; out float vDep, vFar, vUp; void main(){ vec3 p = position, n = normal; ${wag} p *= A.w; float cp = cos(B.y), sp = sin(B.y), ch = cos(B.x), sh = sin(B.x); mat3 M = mat3(ch, 0., sh, 0., 1., 0., -sh, 0., ch) * mat3(cp, sp, 0., -sp, cp, 0., 0., 0., 1.); vec3 w = A.xyz + M * p; vN = M * n; vC = color;
-      float dep = B.w - w.y; vDep = max(dep, 0.); vec3 cam = cameraPosition; if (dep > 0. && cam.y > B.w + .1) { w.y = B.w - dep * .75; float t = (B.w - cam.y) / (w.y - cam.y); vec3 q = cam + (w - cam) * t; float d = distance(q, cam); w = q + (cam - q) * min(.5, .16 / d) + vec3(0., .03, 0.); } vec3 V = cam - w; vFar = length(V); vUp = V.y / vFar; gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.); }`,
-    fragmentShader: `precision highp float; in vec3 vC, vN; in float vDep, vFar, vUp; layout(location=0) out vec4 o; ${skyGLSL} void main(){ vec3 N = normalize(vN); if (!gl_FrontFacing) N = -N; float l = .45 + .55 * max(dot(N, normalize(vec3(SUN.x, 1.1, SUN.z))), 0.); vec3 c = vC * (skyLod(vec3(0., 1., 0.), 7.) * .9 + SUNC * 1.25 * l + .10 * uDay) * l; vec3 T = exp(-vDep * vec3(1.05, .24, .20)); c = c * T + vec3(.004, .060, .066) * uDay * (1. - T.g) * 1.5; float F = pow(1. - clamp(vUp, 0., 1.), 4.); float a = exp(-vDep * .50) * (1. - F) * smoothstep(75., 35., vFar) * ${alpha}; if (a < .01) discard; o = vec4(c, a); }` })); m.frustumCulled = false; m.renderOrder = 4; m.visible = false;
+    vertexShader: `in vec4 A, B; uniform float uT; out vec3 vC, vN; out float vDep, vFar, vUp, vFoam; ${shoreGLSL} void main(){ vec3 p = position, n = normal; ${wag} p *= A.w; float cp = cos(B.y), sp = sin(B.y), ch = cos(B.x), sh = sin(B.x); mat3 M = mat3(ch, 0., sh, 0., 1., 0., -sh, 0., ch) * mat3(cp, sp, 0., -sp, cp, 0., 0., 0., 1.); vec3 w = A.xyz + M * p; vN = M * n; vC = color;
+      float dep = B.w - w.y; vDep = max(dep, 0.); vec3 cam = cameraPosition; if (dep > 0. && cam.y > B.w + .1) { w.y = B.w - dep * .75; float t = (B.w - cam.y) / (w.y - cam.y); vec3 q = cam + (w - cam) * t; float d = distance(q, cam); w = q + (cam - q) * min(.5, .16 / d) + vec3(0., .03, 0.); } { float line = shoreLine(w.z) - w.x, wsh = sin(line * .19 + uT * .75 + sin(w.z * .035) * 2.2 + 1.) * .5 + .5; vFoam = 1. - .94 * smoothstep(95., 8., line) * smoothstep(.40, .72, wsh); }   // the white water of the surf hides them, as in ocean.js
+      vec3 V = cam - w; vFar = length(V); vUp = V.y / vFar; gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.); }`,
+    fragmentShader: `precision highp float; in vec3 vC, vN; in float vDep, vFar, vUp, vFoam; layout(location=0) out vec4 o; ${skyGLSL} void main(){ vec3 N = normalize(vN); if (!gl_FrontFacing) N = -N; float l = .45 + .55 * max(dot(N, normalize(vec3(SUN.x, 1.1, SUN.z))), 0.); vec3 c = vC * (skyLod(vec3(0., 1., 0.), 7.) * .9 + SUNC * 1.25 * l + .10 * uDay) * l; vec3 T = exp(-vDep * vec3(1.05, .24, .20)); c = c * T + vec3(.004, .060, .066) * uDay * (1. - T.g) * 1.5; float F = pow(1. - clamp(vUp, 0., 1.), 4.); float a = exp(-vDep * .50) * (1. - F) * smoothstep(75., 35., vFar) * vFoam * ${alpha}; if (a < .01) discard; o = vec4(c, a); }` })); m.frustumCulled = false; m.renderOrder = 4; m.visible = false;
   return { mesh: m, u, n, set(i, x, y, z, s, h, pitch, ph, sea) { A.setXYZW(i, x, y, z, s); B.setXYZW(i, h, pitch, ph, sea); }, count(k) { g.instanceCount = k; if (k) A.needsUpdate = B.needsUpdate = true; m.visible = k > 0; } };
 }
 export class SeaLife {
@@ -65,7 +66,7 @@ export class SeaLife {
     if (t > N.whale && !this.wh) N.whale = t + (this.callWhale(me) ? R(110, 210) : 5);
     if (t > N.shoal && !this.shoal) N.shoal = t + (this.callShoal(me) ? R(35, 70) : 9);
     if (t > N.jelly && !this.jel) N.jelly = t + (this.callJelly(S) ? R(60, 130) : 9);
-    this.S.u.uT.value = this.J.u.uT.value = t % 1000; this.moveFlyers(dt); this.moveWhale(dt); this.moveShoal(dt, me); this.moveJelly(dt, me);
+    this.S.u.uT.value = this.J.u.uT.value = t; this.moveFlyers(dt); this.moveWhale(dt); this.moveShoal(dt, me); this.moveJelly(dt, me);
   }
   // ---- flying fish: they burst out ahead of the board and glide away just over the waves
   flyOut(S) {

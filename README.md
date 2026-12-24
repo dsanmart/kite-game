@@ -1,29 +1,159 @@
-# Levante
+<h1 align="center">Levante</h1>
 
-A big air kitesurfing game for the browser. No build step: serve this folder and open `index.html`.
+<p align="center"><b>Big air kitesurfing in Tarifa, in a browser tab.</b><br>
+Your mouse is the control bar. The rest is wind, timing and nerve.</p>
 
-- `src/sim/` physics (kite, rider, waves, wind, the beach and jetties in `spot.js`, trick names and scoring; `turns.js` watches each transition), no graphics, runs in Node
-- `src/render/` sea, sky, shore, rider, kite, spray, finishing effects
-- `src/render/moves.js` directs the kite moves
-- `src/render/motion.js` plays and blends recorded movement; `tools/motion.html` shows every move
-- `src/render/life.js` people, jetties, beach bar, parasols
-- `src/social.js` how people on the beach react to you, `src/goals.js` the challenges
-- `src/days.js` the three wind days, `src/render/marks.js` boat, buoys and sandbar
-- `src/render/sealife.js` flying fish, whales, shoals and jellyfish, now and then
-- `src/map.js` mini map and trick history
-- `src/camera.js` camera, `src/main.js` game flow, `src/hud.js`, `src/tutorial.js`, `src/replay.js`, `src/audio.js`, `src/input.js`
-- `tools/pack-models.mjs` turns `assets/*.glb` into the smaller `.glb.js` files the page loads; run it after rebuilding a model
-- `blender/` scripts that build the models in `assets/` (`rider.py`, `gear.py`, `people.py`) and fit recorded movement to our skeleton (`motion.py`, needs the CMU recordings) and animate the kite moves (`kite_moves.py`); `tools/` sky baker and screenshot helper
-- `node --test test/sim.test.mjs` physics and tricks; `node test/play.cjs OUTDIR free|learn|heat|map|beach|cue|camera|views|menu|live|turns|jetty|people|gear|ball|goals|days|newtricks|sealife` plays the real page
+<p align="center"><img src="docs/media/hero.jpg" alt="A kitesurfer edging hard past the hills of Tarifa, spray flying off the board"></p>
+
+<p align="center">
+<a href="#run-it">Run it</a> · <a href="#controls">Controls</a> · <a href="#tricks">Tricks</a> · <a href="#the-beach">The beach</a> · <a href="#how-it-works">How it works</a> · <a href="#develop">Develop</a>
+</p>
+
+---
+
+## Send it
+
+Hold `Space` to load the edge, throw the kite across the top of the sky, let go. A real kite on real lines pulls you up, and only good timing puts you back down softly.
+
+<table>
+<tr>
+<td width="50%"><img src="docs/media/jump.gif" alt="A big jump with a kiteloop, seen from the chase camera"></td>
+<td width="50%"><img src="docs/media/handlepass.gif" alt="A handle pass: the bar goes round behind the rider's back during a full spin"></td>
+</tr>
+<tr>
+<td align="center"><b>Megaloop.</b> Keep steering the way you sent the kite</td>
+<td align="center"><b>Handle pass.</b> <kbd>X</kbd> in the air, Pro only</td>
+</tr>
+<tr>
+<td><img src="docs/media/boat.gif" alt="Jumping over an anchored fishing boat"></td>
+<td><img src="docs/media/storm.gif" alt="Riding upwind in a storm with dark skies"></td>
+</tr>
+<tr>
+<td align="center"><b>Clear things.</b> A boat, a jetty, a buoy line, a sandbar</td>
+<td align="center"><b>Ride a storm.</b> 40 knots, a 7 m² kite and big waves</td>
+</tr>
+</table>
+
+### Pick your wind
+
+| Light | Levante | Storm |
+|:---:|:---:|:---:|
+| <img src="docs/media/light.jpg" alt="Light wind: nearly flat sea and a clear sky"> | <img src="docs/media/levante.jpg" alt="Levante: whitecaps and scattered clouds"> | <img src="docs/media/stormy.jpg" alt="Storm: dark sky and big waves"> |
+| 16 knots, 12 m² | 30 knots, 9 m² | 40 knots, 7 m² |
+
+## The beach
+
+Ride onto the sand and carry on without the kite. Press `G` to put your gear down, then run, flip, swim, climb and meet people.
+
+<table>
+<tr>
+<td width="33%"><img src="docs/media/highfive.gif" alt="High five with someone on the beach"></td>
+<td width="33%"><img src="docs/media/ball.gif" alt="Playing beach ball with three people"></td>
+<td width="33%"><img src="docs/media/dive.gif" alt="A flip off the five metre platform into the sea"></td>
+</tr>
+<tr>
+<td align="center">People notice you, step aside and high five</td>
+<td align="center">Join the beach ball circle</td>
+<td align="center">Flip off the five metre platform</td>
+</tr>
+<tr>
+<td><img src="docs/media/bar.jpg" alt="People dancing at the beach bar"></td>
+<td><img src="docs/media/jetty.jpg" alt="The jetty and its diving platform"></td>
+<td><img src="docs/media/sandbar.jpg" alt="A sandbar with flat water behind it"></td>
+</tr>
+<tr>
+<td align="center">The bar, with a dune behind it</td>
+<td align="center">The jetty, its platform and a ladder back up</td>
+<td align="center">A sandbar with flat water behind it</td>
+</tr>
+</table>
+
+## Now and then, company
+
+<table>
+<tr>
+<td width="50%"><img src="docs/media/whale.gif" alt="A humpback whale breaching"></td>
+<td width="50%"><img src="docs/media/jellyfish.jpg" alt="Jellyfish drifting under the surface"></td>
+</tr>
+</table>
+
+Humpbacks blow, show their tails and sometimes breach. Flying fish burst out ahead of the board. Shoals and jellyfish drift through the clear water near the beach. You won't see them every time.
+
+## Run it
+
+There is no build step and nothing to install. Serve the folder and open it:
+
+```bash
+git clone https://github.com/dsanmart/kite-game.git
+cd kite-game
+python3 -m http.server 8000
+```
+
+Then open <http://localhost:8000>. You need a browser with WebGL 2 and a mouse and keyboard, or a gamepad. If it stutters, lower the picture quality in the settings.
+
+New to kiting? Start with **Learn to ride**. It takes you from your first metres to your first loop.
 
 ## Controls
 
-- Mouse: the bar. Left and right steer the kite, towards you adds power
-- `A` `D` turn the board, `S` climbs upwind, `W` bears away. The board holds the course you leave it on
-- `Space` pops. In the air: `S` `W` roll, `A` `D` spin, `Q` `E` grab, `F` board-off (with `A` `D`: spin with the board in your hand), `X` handle pass on Pro
-- Loops: keep steering the way you sent the kite for a megaloop. Send it briefly and steer the other way for a contraloop
-- On the beach: `W` runs, `S` steps back, `A` `D` turn, `Space` jumps. In the air tap `W` `S` to flip, `A` `D` to spin, hold `Q` tuck, `E` star, `F` dive. Run off a jetty to do it into the water
-- `G` puts the kite and board down and picks them up. `E` talks, high fives, dances, plays ball or climbs the ladder
-- `T` or a click on the map: trick history. `M` map, `C` camera, `V` replay, `Esc` pause
+**The bar is your mouse.** Left and right steer the kite. Pull towards you for power, push away to let it go.
 
-The board only leaves the water on a pop, when the kite lifts the rider, or off a really big wave.
+| Key | On the water | In the air | On the beach |
+|:---:|---|---|---|
+| `W` `S` | Bear away, climb upwind | Front roll, back roll | Run, step back. In a jump: flip |
+| `A` `D` | Turn the board | Spin | Turn. In a jump: spin |
+| `Space` | Hold to load, let go to pop | Legs out for a soft landing | Jump |
+| `Q` `E` | | Grab. Add `W` or `S` for others | In a jump: tuck, star. `E` also talks, high fives, dances, plays ball, climbs the ladder |
+| `F` | | Board off | In a jump: dive |
+| `X` | | Handle pass, on Pro | |
+| `G` | | | Put your gear down, pick it up |
+
+Any time: `T` your tricks and challenges · `M` map · `C` camera · `V` replay · `R` restart · `Esc` pause
+
+## Tricks
+
+Every jump is named and scored from what your body and the kite really did.
+
+- **Loops:** kiteloop, megaloop, S-loop, boogie loop, heliloop landing. For a **contraloop**, send the kite briefly, steer hard the other way and let go once it is round.
+- **Rotations:** front, back and late rolls, spins, doubles and more.
+- **Hands and feet:** six grabs, one foot, board-off, board-off 360, dark slide, handle pass.
+- **Transitions:** the less ground you lose downwind, the more they are worth.
+- **Twelve challenges** to finish, saved in your browser.
+
+## How it works
+
+- **The kite is a wing, not an animation.** Lift and drag come from the wind it feels, so a kite that moves pulls far harder than one that is parked. The physics runs without graphics, 240 times a second.
+- **You ride the water you see.** The same waves move the board and the picture. The sandbar really does flatten the sea behind it.
+- **People move like people.** Walking, flips, dancing and high fives are real motion capture, blended live, with feet that stay planted.
+- **Kite moves are animated in Blender** as key poses for each phase of a trick. Hands stay on the bar and feet in the straps while the physics decides the rest.
+- **Models, textures and skies are made by scripts in this repository.** The body starts from the MakeHuman base mesh.
+
+## Develop
+
+| Where | What |
+|---|---|
+| `src/sim/` | Physics, spot, trick names and scoring. No graphics, runs in Node |
+| `src/render/` | Sea, sky, spray, rider, people, sea life |
+| `src/` | Game flow, camera, controls, display, challenges, wind days |
+| `blender/` | Builds the models and the movement |
+| `tools/` | Bakes skies, packs models, records the pictures on this page |
+| `test/` | Physics tests, and scenarios played with real keys |
+
+The scenarios and the recorder need [Playwright](https://playwright.dev). The recorder also needs `ffmpeg`.
+
+```bash
+node --test test/sim.test.mjs
+```
+
+```bash
+node test/play.cjs /tmp free
+```
+
+```bash
+node tools/media.cjs jump whale
+```
+
+Other scenarios: `learn` `heat` `map` `beach` `cue` `camera` `views` `menu` `live` `turns` `jetty` `people` `gear` `ball` `goals` `days` `newtricks` `sealife`. After rebuilding a model, run `node tools/pack-models.mjs`.
+
+## Credits
+
+Built with [three.js](https://threejs.org). The human body comes from [MakeHuman](http://www.makehumancommunity.org) (CC0). The motion data used in this project was obtained from [mocap.cs.cmu.edu](http://mocap.cs.cmu.edu); the database was created with funding from NSF EIA-0196217. Full list in [CREDITS.md](CREDITS.md).
