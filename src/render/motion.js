@@ -1,10 +1,10 @@
 // Plays recorded human movement on our skeleton: blends clips, matches the steps to the speed, plants the feet on the
 // ground and lets the upper body lag behind a little. Works for the rider and for everyone on the beach.
 import * as THREE from '../../vendor/three.module.js';
-import { FPS, BONES, CLIPS, DATA } from '../../assets/motion.js';
 const V3 = THREE.Vector3, Q4 = THREE.Quaternion, v = (x = 0, y = 0, z = 0) => new V3(x, y, z), clamp = (x, a, b) => Math.min(b, Math.max(a, x)), sm = (a, b, x) => { x = clamp((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); }, ease = (a, b, r, dt) => a + (b - a) * (1 - Math.exp(-r * dt));
-const N = BONES.length, W = 3 + 4 * N, IX = Object.fromEntries(BONES.map((b, i) => [b, i])), Y = v(0, 1, 0);
-const raw = (() => { const t = atob(DATA.replace(/\s+/g, '')), b = new Uint8Array(t.length); for (let i = 0; i < t.length; i++) b[i] = t.charCodeAt(i); return new Int16Array(b.buffer); })();
+const Y = v(0, 1, 0); let FPS = 30, BONES = [], CLIPS = {}, N = 0, W = 0, raw = null;
+// the recordings are a big file that the menu and the water do not need, so they arrive after the game has started
+let job; export const loadMotion = () => job ||= import('../../assets/motion.js').then(m => { ({ FPS, BONES, CLIPS } = m); N = BONES.length; W = 3 + 4 * N; const t = atob(m.DATA.replace(/\s+/g, '')), b = new Uint8Array(t.length); for (let i = 0; i < t.length; i++) b[i] = t.charCodeAt(i); raw = new Int16Array(b.buffer); }); export const motionReady = () => !!raw;
 export { CLIPS }; export const length = n => CLIPS[n].n / FPS;
 // one moment of one clip, added to a running mix with weight w. t in seconds
 function add(out, c, t, w, travel = true) {

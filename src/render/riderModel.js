@@ -11,7 +11,7 @@ const basis = (x, y, z) => new Q4().setFromRotationMatrix(M4.makeBasis(x, y, z))
 const frameDH = (d, h) => { const z = perp(h, d).normalize(); return basis(v().crossVectors(d, z), d, z); };   // y along d, z along the hinge
 const rotV = (a, axis, t) => a.clone().applyAxisAngle(axis, t);
 const FINGERS = ['index', 'middle', 'ring', 'pinky'];
-import { Motion, CLIPS, momentAt } from './motion.js';
+import { Motion, CLIPS, momentAt, motionReady } from './motion.js';
 import { Moves } from './moves.js';
 export class RiderModel {
   constructor(gltf, gear, tex) {
@@ -158,7 +158,7 @@ export class RiderModel {
   }
   update(S, dt) {
     const way = S.mode === 'walk' || S.mode === 'leap' || S.gear || S.mode === 'climb' ? 'foot' : S.mode === 'swim' || S.mode === 'crash' ? 'water' : 'kite', first = !this.last; if (this.way !== way && !first) this.handover(way === 'water' ? .22 : .34); this.way = way; if (this.soft) { this.soft.t += dt; if (this.soft.t > this.soft.T) this.soft = null; }
-    if (way === 'foot') this.onFoot(S, dt); else this.onBoard(S, dt); this.soften(); this.remember();
+    if (way === 'foot' && motionReady()) this.onFoot(S, dt); else this.onBoard(S, dt); this.soften(); this.remember();
   }
   onBoard(S, dt) {
     dt = Math.min(dt, .05); const inAir = S.mode === 'air', crash = S.mode === 'crash', swim = S.mode === 'swim', leap = S.mode === 'leap', walk = S.mode === 'walk' || leap, ride = S.mode === 'ride', n = from(S.kn), t = S.t;

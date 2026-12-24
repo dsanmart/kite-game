@@ -3,6 +3,7 @@ import * as THREE from '../vendor/three.module.js';
 import { GLTFLoader } from '../vendor/GLTFLoader.js';
 import { SUN, SUN_COLOR, SKY, skyGLSL } from './render/common.js';
 import { DAYS } from './days.js';
+import { loadMotion } from './render/motion.js';
 import { Marks, buoyGeo } from './render/marks.js';
 import { SeaLife } from './render/sealife.js';
 import { Ocean } from './render/ocean.js';
@@ -20,14 +21,17 @@ export const QUALITY = {
   medium: { people: 14, fft: 256, foam: 1024, rings: 220, sectors: 300, puffs: 520, drops: 3200, sprayRate: 1, msaa: 4, shoreZ: 320, others: 5, scale: 1, shadow: 1536 },
   high: { people: 20, fft: 256, foam: 1024, rings: 300, sectors: 420, puffs: 900, drops: 6000, sprayRate: 1.5, msaa: 4, shoreZ: 512, others: 8, scale: 1.5, shadow: 2048 },
 };
+const picture = (tl, url) => tl.loadAsync(url + '.webp').catch(() => tl.loadAsync(url + '.jpg'));   // the .jpg originals are the fallback
 export async function loadAssets(onProgress = () => {}) {
   const base = new URL('../assets/', import.meta.url).href, jobs = [], T = {}; let done = 0; const tick = p => { jobs.push(p.then(x => { onProgress(++done / jobs.length); return x; })); };
-  const tl = new THREE.TextureLoader(), tex = (n, srgb, flip) => tick(tl.loadAsync(base + n + '.jpg').then(t => { t.flipY = flip; t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.anisotropy = 8; T[n] = t; }));
+  const tl = new THREE.TextureLoader(), tex = (n, srgb, flip) => tick(picture(tl, base + n).then(t => { t.flipY = flip; t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.anisotropy = 8; T[n] = t; }));
   for (const m of ['body', 'gear']) { tex(m + '_color', true, false); tex(m + '_orm', false, false); tex(m + '_normal', false, false); } tex('kite_color', true, false); tex('board_color', true, false); tex('sky', false, true);
-  let rider, gear, anchors; const gl = new GLTFLoader(); const crowd = {}; const model = n => import(`../assets/${n}.glb.js`).then(m => { const t = atob(m.default.replace(/\s+/g, '')), b = new Uint8Array(t.length); for (let i = 0; i < t.length; i++) b[i] = t.charCodeAt(i); return gl.parseAsync(b.buffer, ''); });
-  tick(model('rider').then(g => rider = g)); tick(model('gear').then(g => gear = g)); for (const n of ['ana', 'mara', 'leo', 'tom']) tick(model(n).then(g => crowd[n] = g)); tick(fetch(base + 'kite_anchors.json').then(r => r.json()).then(a => anchors = a));
+  let rider, gear, anchors; const gl = new GLTFLoader(); const model = n => import(`../assets/${n}.glb.js`).then(m => { const t = atob(m.default.replace(/\s+/g, '')), b = new Uint8Array(t.length); for (let i = 0; i < t.length; i++) b[i] = t.charCodeAt(i); return gl.parseAsync(b.buffer, ''); });
+  tick(model('rider').then(g => rider = g)); tick(model('gear').then(g => gear = g)); tick(fetch(base + 'kite_anchors.json').then(r => r.json()).then(a => anchors = a));
   await Promise.all(jobs); const G = {}; gear.scene.traverse(o => { if (o.isMesh) G[o.name === 'deck' ? 'board' : o.name] = o.geometry; }); T.sky.wrapS = THREE.RepeatWrapping; T.sky.wrapT = THREE.ClampToEdgeWrapping; T.sky.needsUpdate = true;
-  return { T, rider, gear: G, anchors, crowd };
+  // what only the beach needs comes later: the people and all recorded movement. rest() starts it and resolves when it is there
+  const A = { T, rider, gear: G, anchors, crowd: null }; let more; A.rest = () => more ||= Promise.all([loadMotion(), ...['ana', 'mara', 'leo', 'tom'].map(n => model(n).then(g => [n, g]))]).then(([, ...p]) => { A.crowd = Object.fromEntries(p); return A.crowd; });
+  return A;
 }
 export class World {
   constructor(canvas, assets, qName) {
@@ -44,7 +48,7 @@ export class World {
   }
   // change the weather: the sky picture is fetched the first time it is needed
   async setDay(id) {
-    const d = DAYS[id] || DAYS.levante, T = this.assets.T; this.dayId = id; if (!T[d.sky]) { const t = await new THREE.TextureLoader().loadAsync(new URL('../assets/', import.meta.url).href + d.sky + '.jpg'); t.flipY = true; t.colorSpace = THREE.NoColorSpace; t.anisotropy = 8; t.wrapS = THREE.RepeatWrapping; t.wrapT = THREE.ClampToEdgeWrapping; T[d.sky] = t; } if (this.dayId !== id) return;
+    const d = DAYS[id] || DAYS.levante, T = this.assets.T; this.dayId = id; if (!T[d.sky]) { const t = await picture(new THREE.TextureLoader(), new URL('../assets/', import.meta.url).href + d.sky); t.flipY = true; t.colorSpace = THREE.NoColorSpace; t.anisotropy = 8; t.wrapS = THREE.RepeatWrapping; t.wrapT = THREE.ClampToEdgeWrapping; T[d.sky] = t; } if (this.dayId !== id) return;
     SKY.uSky.value = T[d.sky]; SKY.uSunC.value.set(...d.sunC); SKY.uDay.value = d.day; this.sun.intensity = d.sun; this.sun.color.setRGB(...d.colour); this.post.exposure = d.exposure; this.scene.environmentIntensity = d.env; this.sky.light(); this.scene.environment = this.sky.env; this.fill.intensity = .34 * d.day; this.rainOn = d.rain; if (d.rain && !this.rain) this.rain = this.makeRain(); if (this.rain) this.rain.visible = !!d.rain; this.post.first = true;
   }
   // rain: streaks in a box that travels with the camera, moved entirely on the graphics card
@@ -61,6 +65,11 @@ export class World {
     { const g = this.rider.board.geometry.clone(); g.applyMatrix4(this.rider.board.matrixWorld); g.translate(-o.x, -o.y, -o.z); const mt = this.rider.board.material.clone(); mt.side = THREE.DoubleSide; parts.push({ geo: g, mat: mt }); }
     this.others = new Others(this.q.others, parts, this.assets.gear, this.assets.T); this.scene.add(this.others.group); this.rider.reset();
   }
+  // compile every effect before it is needed, hidden things included, so the first big splash does not stall the game
+  warm() { const r = this.r; r.setRenderTarget(this.post.main); const p = r.extensions.has('KHR_parallel_shader_compile') ? r.compileAsync(this.scene, this.cam) : (r.compile(this.scene, this.cam), Promise.resolve()); r.setRenderTarget(null); return p; }
+  async addPeople(crowd) { this.beach.addCrowd(crowd); await this.warm(); }
+  // for a computer that struggles: 0 everything, 1 less spray and slower shadows, 2 no other kiters and fewer people, 3 as little as possible
+  ease(n) { this.easy = n; this.spray.k = this.q.sprayRate * [1, .6, .45, .3][n]; if (this.others) this.others.group.visible = n < 2; this.beach.most = [99, 99, 8, 5][n]; }
   // floating marks: the one you started from and, in the lesson, the one to reach
   setBuoys(list) {
     this.buoys?.forEach(b => { this.scene.remove(b.m); b.m.geometry.dispose(); b.m.material.dispose(); }); 
@@ -104,7 +113,7 @@ export class World {
     if (this.rain?.visible) { this.rainU.uT.value = S.t % 1000; if (dt > 0 && this.lastCam) this.rainU.uRel.value.lerp(cam.position.clone().sub(this.lastCam).multiplyScalar(1 / dt).clampLength(0, 25), .2); (this.lastCam ||= new V3()).copy(cam.position); if (dt > 0 && Math.random() < dt * 1.6) this.post.splash(1); }
     if (dt > 0) { this.push = 0; this.boardWater(S, dt); const w = this.ocean.u.uWs.value; w.x += (Math.min(1.25, this.push ? .45 + .9 * this.push : 0) - w.x) * (1 - Math.exp(-dt * (this.push ? 12 : 4))); } this.spray.update(dt, o.wind ?? 14, S.sy, cam.position, pel); this.others?.update(dt, S.t, waves, S.pos); for (const b of this.buoys || []) { const s = waves.at(b.x, b.z, S.t, {}), n = new V3(s.n.x * 1.6 + .10, s.n.y, s.n.z * 1.6).normalize(); b.m.position.set(b.x, s.y, b.z); b.m.quaternion.setFromUnitVectors(new V3(0, 1, 0), n); }
     this.ocean.update(S.t, dt, pel, cam.position); this.shore.update(S.t, cam.position); this.beach.update(S, dt, cam.position); this.marks.update(S, waves, S.t); this.life.update(S, waves, this.cam, Math.min(dt, .05));
-    this.sun.shadow.updateMatrices(this.sun); const sc = this.sun.shadow.camera; this.ocean.u.uShadowM.value.multiplyMatrices(sc.projectionMatrix, sc.matrixWorldInverse); this.ocean.u.uShadow.value = this.sun.shadow.map?.depthTexture || null;
+    const sh = this.r.shadowMap; sh.autoUpdate = !this.easy; if (this.easy && (this.fr = (this.fr || 0) + 1) % (this.easy + 1) === 0) sh.needsUpdate = true; this.sun.shadow.updateMatrices(this.sun); const sc = this.sun.shadow.camera; this.ocean.u.uShadowM.value.multiplyMatrices(sc.projectionMatrix, sc.matrixWorldInverse); this.ocean.u.uShadow.value = this.sun.shadow.map?.depthTexture || null;
     this.post.rad = (S.mode === 'ride' ? .004 : S.mode === 'air' ? .005 : .0015) * sm(6, 15, Math.hypot(S.speed, S.vel.y)) * this.post.blur; this.post.render(this.scene, cam, Math.max(dt, .001), pel, from(S.kp), S.t);
   }
 }

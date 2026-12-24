@@ -11,13 +11,15 @@ import { MiniMap, TrickLog } from './map.js';
 import { shoreLine } from './sim/spot.js';
 import { Replay } from './replay.js';
 import { DAYS } from './days.js';
+import { guess, GpuTimer, verdict } from './quality.js';
 import { Goals, GOALS } from './goals.js';
 import { Social } from './social.js';
 const $ = id => document.getElementById(id), KEY = 'levante-1';
 const store = { load() { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } }, save(o) { try { localStorage.setItem(KEY, JSON.stringify(o)); } catch { /* private window: play on without saving */ } } };
 const calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
-const saved = store.load(), set = { sens: 1, wind: 30, kite: 9, wave: 1, vol: .8, qual: 'medium', blur: !calm, shake: !calm, level: 'rookie', day: 'levante', ...saved.set }, best = { jump: 0, heat: 0, trick: 0, trickName: '', ...saved.best };
-if (!QUALITY[set.qual]) set.qual = 'medium'; const keep = () => store.save({ set, best });
+const saved = store.load(), set = { sens: 1, wind: 30, kite: 9, wave: 1, vol: .8, qual: 'auto', blur: !calm, shake: !calm, level: 'rookie', day: 'levante', ...saved.set }, best = { jump: 0, heat: 0, trick: 0, trickName: '', ...saved.best };
+if (saved.set && !saved.v && set.qual === 'medium') set.qual = 'auto';   // before there was an automatic setting
+if (!QUALITY[set.qual]) set.qual = 'auto'; if (!QUALITY[set.auto]) set.auto = guess(); const level = () => set.qual === 'auto' ? set.auto : set.qual; const keep = () => store.save({ set, best, v: 2 });
 const goals = new Goals(best, w => { keep(); hud.pop(`Challenge done: ${w[1]}`, `${goals.count} of ${GOALS.length}`); sound.tone(659, .5, .05); sound.tone(988, .6, .04, .1); });
 const input = new Input(), hud = new Hud(), sound = new Sound(), social = new Social(goals, sound), replay = new Replay(), map = new MiniMap(), log = new TrickLog(map);
 let world, sim, tut = null, tips = null, logFrom = 'play', path = [], screen = 'menu', from = 'menu', g = { mode: 'menu', score: 0, timer: null, tricks: [], names: [] }, view = 'chase', S = null, last = 0, res = 1, slow = 0, frames = 0, spent = 0, pilotT = 0, trickN = 0, viewT = 0;
@@ -94,7 +96,7 @@ function pilot(dt) {
 function tick(now) {
   requestAnimationFrame(tick); if (window.__fixed) { last = now; return; } let dt = Math.min(.1, (now - last) / 1000 || .016); last = now; perf(dt);
   if (screen === 'log' || (screen === 'pause' && from === 'play')) { sound.update(S, set.wind, false); return; }
-  step(Math.min(dt, .05));
+  gpu?.begin(); step(Math.min(dt, .05)); gpu?.end();
 }
 function step(dt) {
   if (screen === 'log') return;
@@ -108,17 +110,24 @@ function step(dt) {
   if (playing) { g.help = set.level !== 'pro'; hud.frame(S, g); document.body.classList.toggle('free', !!S.gear); tut?.frame(S, inp, dt); if (!input.over) { path.push(sim.park); if (path.length > 45) path.shift(); } map.frame(S, { az: world.az, wind: set.wind * sim.wind.factor(S.pos.x, S.pos.z, S.t), others: world.others?.k, gear: S.gear, marks: log.all.filter(r => !r.crash && r.where === map.start) }, dt); if (g.help && g.mode === 'free') tips?.frame(S, map, dt); if (g.timer != null) { g.timer = Math.max(0, g.timer - dt); if (g.timer <= 10 && Math.ceil(g.timer) !== g.beep) { g.beep = Math.ceil(g.timer); if (g.beep) sound.tone(440, .15, .05); } if (!g.timer && (S.mode !== 'air' || (g.over += dt) > 9)) heatOver(); } }
 }
 // keep it smooth: drop or raise the drawing resolution to hold about 60 frames a second
+let gpu, easy = 0, judge0 = null, judged = false;
 function perf(dt) {
-  if (document.hidden || dt > .09 || window.__fixed) return; frames++; spent += dt; if (spent < 1.6) return; const ms = spent / frames * 1000; frames = spent = 0; let r = res;
-  if (ms > 19.5) r = Math.max(.55, res * (ms > 30 ? .72 : .87)); else if (ms < 17.4 && slow > 3) r = Math.min(Math.max(1, Math.min(devicePixelRatio || 1, set.qual === 'high' ? 2 : 1.75) / world.q.scale), res * 1.14); slow = ms < 17.4 ? slow + 1 : 0; if (Math.abs(r - res) > .01) { if (r > res) slow = -4; res = r; size(); }
+  if (document.hidden || dt > .09 || window.__fixed) return; if (set.qual === 'auto' && !judged && screen === 'menu') auto(dt); frames++; spent += dt; if (spent < 1.6) return; const ms = spent / frames * 1000; frames = spent = 0; let r = res;
+  if (ms > 19.5 && res < .74 && easy < 3) world.ease(++easy); else if (ms < 17.4 && slow > 3 && easy) { world.ease(--easy); slow = -4; return; }
+  if (ms > 19.5) r = Math.max(.55, res * (ms > 30 ? .72 : .87)); else if (ms < 17.4 && slow > 3) r = Math.min(Math.max(1, Math.min(devicePixelRatio || 1, level() === 'high' ? 2 : 1.75) / world.q.scale), res * 1.14); slow = ms < 17.4 ? slow + 1 : 0; if (Math.abs(r - res) > .01) { if (r > res) slow = -4; res = r; size(); }
 }
 function size() { const w = Math.max(2, innerWidth), h = Math.max(2, innerHeight); world.setSize(w, h, Math.min(devicePixelRatio || 1, world.q.scale) * res, res > 1); }
+// automatic quality: watch the menu for a few seconds, then stay or move one step. It is remembered, so the next visit starts right
+function auto(dt) {
+  const j = judge0 ||= { t: 0, n: 0, sum: 0 }; j.t += dt; if (j.t < 2) return; j.n++; j.sum += dt; if (j.t < 5) return; judged = true; const q = verdict(set.auto, j.sum / j.n * 1000, gpu.ms, res); if (q !== set.auto) { set.auto = q; keep(); build(); }
+}
 let assets;
 function build() {
   const old = $('c'); if (world) { const n = old.cloneNode(); old.replaceWith(n); world.r.dispose(); }
-  world = new World($('c'), assets, set.qual);   world.life.sound = (what, p) => { if (screen !== 'play' || !S) return; const k = Math.min(1, 45 / Math.max(20, Math.hypot(p.x - S.pos.x, p.z - S.pos.z))); if (what === 'blow') sound.blow(k * .8); else sound.hit(.5 * k); };
-  world.waves = sim.waves; { const d = devicePixelRatio || 1, k = world.q.scale; res = set.qual === 'low' ? 1 : Math.max(1, Math.min(d, 1.35) / Math.min(d, k)); }   // sharp from the start on dense screens; perf() takes it from there
+  world = new World($('c'), assets, level()); gpu = new GpuTimer(world.r.getContext()); easy = 0; judge0 = null;   world.life.sound = (what, p) => { if (screen !== 'play' || !S) return; const k = Math.min(1, 45 / Math.max(20, Math.hypot(p.x - S.pos.x, p.z - S.pos.z))); if (what === 'blow') sound.blow(k * .8); else sound.hit(.5 * k); };
+  world.waves = sim.waves; { const d = devicePixelRatio || 1, k = world.q.scale; res = level() === 'low' ? 1 : Math.max(1, Math.min(d, 1.35) / Math.min(d, k)); }   // sharp from the start on dense screens; perf() takes it from there
   S = snap(sim); size(); world.makeOthers(ridePose()); apply();
+  world.warm();
   $('c').addEventListener('webglcontextlost', e => { e.preventDefault(); fail('The graphics card dropped the connection. Reload the page to carry on.'); });
 }
 function ridePose() { const s = new Sim({ knots: 28 }), i = emptyInput(); for (let k = 0; k < 600; k++) s.step(1 / 60, i); let q = snap(s); for (let k = 0; k < 900 && !(s.mode === 'ride' && s.modeT > .5 && s.up.y < .85); k++) { s.step(1 / 60, i); q = snap(s); } return q; }
@@ -127,7 +136,7 @@ function ridePose() { const s = new Sim({ knots: 28 }), i = emptyInput(); for (l
 const fmt = { sSens: v => (+v).toFixed(1), sWind: v => v + ' kn', sKite: v => v + ' m²', sWave: v => (+v).toFixed(1), sVol: v => Math.round(v * 100) + '%' }, bind = { sSens: 'sens', sWind: 'wind', sKite: 'kite', sWave: 'wave', sVol: 'vol' };
 for (const [id, k] of Object.entries(bind)) { const e = $(id), o = e.nextElementSibling, up = () => { set[k] = +e.value; o.textContent = fmt[id](e.value); }; e.value = set[k]; up(); e.addEventListener('input', () => { up(); keep(); if (world) apply(); }); }
 for (const [id, k] of [['sBlur', 'blur'], ['sShake', 'shake']]) { $(id).checked = set[k]; $(id).addEventListener('change', e => { set[k] = e.target.checked; keep(); apply(); }); }
-$('sQual').value = set.qual; $('sQual').addEventListener('change', e => { set.qual = e.target.value; keep(); build(); step(.016); });
+$('sQual').value = set.qual; const sayQ = () => { $('sQual').nextElementSibling.textContent = set.qual === 'auto' ? level()[0].toUpperCase() + level().slice(1) : ''; }; sayQ(); $('sQual').addEventListener('change', e => { set.qual = e.target.value; judged = false; keep(); build(); sayQ(); step(.016); });
 for (const r of document.querySelectorAll('[name=lv]')) { r.checked = r.value === set.level; r.addEventListener('change', () => { set.level = r.value; keep(); }); }
 function pickDay() { for (const r of document.querySelectorAll('[name=day]')) r.checked = r.value === set.day; }
 if (!DAYS[set.day]) set.day = 'levante'; pickDay();
@@ -139,6 +148,6 @@ document.addEventListener('visibilitychange', () => { if (document.hidden && scr
 
 (async () => {
   try { const t = document.createElement('canvas').getContext('webgl2'); if (!t) return fail('This game needs WebGL 2. Try a current version of Chrome, Edge, Firefox or Safari with hardware acceleration switched on.'); t.getExtension('WEBGL_lose_context')?.loseContext(); } catch { /* let the real renderer report it */ }
-  try { assets = await loadAssets(p => { $('bar0').style.width = Math.round(p * 100) + '%'; }); sim = new Sim({ knots: set.wind, kite: set.kite, waves: set.wave }); build(); labels(); document.body.classList.add('ready'); window.__game = { get S() { return S; }, get g() { return g; }, get screen() { return screen; }, get world() { return world; }, get sim() { return sim; }, step, input, begin, replay, get tut() { return tut; }, map, log, social, goals }; requestAnimationFrame(t => { last = t; tick(t); }); }
+  try { assets = await loadAssets(p => { $('bar0').style.width = Math.round(p * 100) + '%'; }); sim = new Sim({ knots: set.wind, kite: set.kite, waves: set.wave }); build(); labels(); await world.warm(); document.body.classList.add('ready'); window.__game = { get S() { return S; }, get g() { return g; }, get screen() { return screen; }, get world() { return world; }, get sim() { return sim; }, step, input, begin, replay, get tut() { return tut; }, map, log, social, goals, get res() { return res; }, auto: { get level() { return level(); }, verdict } }; requestAnimationFrame(t => { last = t; tick(t); }); assets.rest().then(c => world.addPeople(c)).then(() => document.body.classList.add('full')).catch(e => console.warn('No people on the beach: ' + e.message)); }
   catch (e) { console.error(e); fail('The game could not start: ' + (e?.message || e)); }
 })();

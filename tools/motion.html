@@ -1,6 +1,6 @@
 <!doctype html><meta charset=utf8><style>body{margin:0;background:#dfe5ea}canvas{display:block}</style><canvas id=c></canvas><script type=module>
 // Rows of one move each, drawn on a real character: tools/motion.html?m=walk,jog&who=leo&k=10
-import * as THREE from '../vendor/three.module.js'; import { GLTFLoader } from '../vendor/GLTFLoader.js'; import { Person } from '../src/render/life.js'; import { Motion, CLIPS, length } from '../src/render/motion.js';
+import * as THREE from '../vendor/three.module.js'; import { GLTFLoader } from '../vendor/GLTFLoader.js'; import { Person } from '../src/render/life.js'; import { Motion, CLIPS, length, loadMotion } from '../src/render/motion.js'; await loadMotion();
 const P = new URLSearchParams(location.search), err = window.errs = []; addEventListener('error', e => err.push(e.message + ' ' + (e.error?.stack || ''))); addEventListener('unhandledrejection', e => err.push(String(e.reason?.stack || e.reason)));
 const W = +(P.get('w') || 1700), H = +(P.get('h') || 900), r = new THREE.WebGLRenderer({ canvas: document.getElementById('c'), antialias: true }); r.setSize(W, H, false); r.setPixelRatio(1); r.outputColorSpace = 'srgb';
 const G = {}; for (const n of ['leo', 'ana', 'mara', 'tom']) { const t = atob((await import(`../assets/${n}.glb.js`)).default.replace(/\s+/g, '')), b = new Uint8Array(t.length); for (let i = 0; i < t.length; i++) b[i] = t.charCodeAt(i); G[n] = await new GLTFLoader().parseAsync(b.buffer, ''); }

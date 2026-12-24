@@ -2,7 +2,7 @@
 <script type=module>
 import { World, loadAssets } from '../src/scene.js'; import { Sim, emptyInput } from '../src/sim/rider.js'; import { snap } from '../src/state.js';
 const P = new URLSearchParams(location.search), W = +(P.get('w') || 960), H = +(P.get('h') || 540); const errs = window.errs = []; addEventListener('error', e => errs.push(e.message)); addEventListener('unhandledrejection', e => errs.push(String(e.reason?.stack || e.reason)));
-const c = document.querySelector('canvas'); c.style.width = W + 'px'; c.style.height = H + 'px'; const A = await loadAssets(); const w = window.w = new World(c, A, P.get('q') || 'low'); const sim = window.sim = new Sim({ knots: 30 }); w.waves = sim.waves; w.ocean.setWaves(sim.waves, 30); w.setSize(W, H, 1);
+const c = document.querySelector('canvas'); c.style.width = W + 'px'; c.style.height = H + 'px'; const A = await loadAssets(); await A.rest(); const w = window.w = new World(c, A, P.get('q') || 'low'); const sim = window.sim = new Sim({ knots: 30 }); w.waves = sim.waves; w.ocean.setWaves(sim.waves, 30); w.setSize(W, H, 1);
 const inp = window.inp = emptyInput(); let script = null, t0 = 0, spin = 0;
 const S = {
   ride: () => {}, edge: (i, t) => { i.edge = t > 1 ? 1 : 0; i.sheet = .75; }, carve: (i, t) => { i.turn = -1; },

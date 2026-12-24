@@ -91,7 +91,7 @@ cd kite-game
 python3 -m http.server 8000
 ```
 
-Then open <http://localhost:8000>. You need a browser with WebGL 2 and a mouse and keyboard, or a gamepad. If it stutters, lower the picture quality in the settings.
+Then open <http://localhost:8000>. You need a browser with WebGL 2 and a mouse and keyboard, or a gamepad. The picture quality adjusts itself to your computer; you can also set it by hand.
 
 New to kiting? Start with **Learn to ride**. It takes you from your first metres to your first loop.
 
@@ -154,7 +154,7 @@ node test/play.cjs /tmp free
 node tools/media.cjs jump whale
 ```
 
-Other scenarios: `learn` `heat` `map` `beach` `cue` `camera` `views` `menu` `live` `turns` `jetty` `people` `gear` `ball` `goals` `days` `newtricks` `sealife` `phone`. After rebuilding a model, run `node tools/pack-models.mjs`.
+Other scenarios: `learn` `heat` `map` `beach` `cue` `camera` `views` `menu` `live` `turns` `jetty` `people` `gear` `ball` `goals` `days` `newtricks` `sealife` `phone` `quality`. After rebuilding a model or a texture, run `node tools/pack-models.mjs` and `python tools/pack-textures.py`.
 
 ## Credits
 
