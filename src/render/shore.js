@@ -1,0 +1,76 @@
+// Tarifa: the long beach, the big dune, green hills with wind turbines, and other kiters out on the water.
+import * as THREE from '../../vendor/three.module.js';
+import { SKY, skyGLSL, shoreGLSL, shoreLine, PERIOD, SUN } from './common.js';
+import { ground } from '../sim/spot.js';
+const noise = /* glsl */`
+float hh(vec2 p){ p = fract(p * vec2(.1031, .1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.y * 7.13); }
+float vz(vec2 p, float n){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); vec2 a = vec2(i.x, mod(i.y, n)), b = vec2(i.x, mod(i.y + 1., n)); return mix(mix(hh(a), hh(a + vec2(1,0)), f.x), mix(hh(b), hh(b + vec2(1,0)), f.x), f.y); }
+float fb(vec2 p, float s){ float v = 0., a = .5, n = ${PERIOD.toFixed(1)} / s; p /= s; for (int i = 0; i < 5; i++){ v += a * vz(p, n); p *= 2.; n *= 2.; a *= .5; } return v; }
+float land(float d, float z){ float zz = mod(z, ${PERIOD.toFixed(1)}); float h = d < 0. ? d * .06 : min(d * .055, 2.1) + smoothstep(38., 75., d) * 2.6 * vz(vec2(d, z) / 32., 128.);
+  float dz = (zz - 900.) / 330., du = exp(-dz * dz) ; h += du * 34. * smoothstep(20., 210., d) * smoothstep(620., 240., d) * (.85 + .25 * vz(vec2(d, z) / 64., 64.));
+  float po = mod(zz - 170. + 512., 1024.) - 512. - 62.; h += exp(-po * po / 289.) * 5.6 * smoothstep(82., 56., d) * smoothstep(42., 52., d) * step(0., d);
+  float r = 1. - abs(2. * fb(vec2(d, z), 1024.) - 1.); float hill = smoothstep(260., 1900., d) * (35. + 380. * r * r * r) * smoothstep(5200., 2600., d) + smoothstep(120., 600., d) * 16. * fb(vec2(d, z) + 77., 256.); return h + hill; }`;
+const landFrag = near => /* glsl */`${near ? '#define NEAR' : ''}
+precision highp float; in vec3 vP; in float vD; layout(location=0) out vec4 o; uniform float uTime; uniform highp sampler2DShadow uShadow; uniform mat4 uShadowM; ${skyGLSL} ${noise}
+        void main(){ float z = mod(vP.z, ${PERIOD.toFixed(1)}), e = 1.5 + max(vD, 0.) * .006; float h0 = land(vD, z), hx = land(vD + e, z), hz = land(vD, z + e); vec3 N = normalize(vec3(h0 - hx, e, h0 - hz)); float slope = 1. - N.y;
+          float grain = 1., sh = 1.;
+          #ifdef NEAR
+          // up close: wind ripples, grain, old footprints and the rider's shadow
+          float far = length(vP - cameraPosition), k = exp(-far / 26.), dry = smoothstep(2., 11., vD); vec2 q = vec2(vD, z); float w = vz(q / 1.7, 2409.) * 2.2 + vz(q / 5.3, 772.) * 3.; float rip = sin(vD * 21. + w * 3.2), dents = vz(q * 2.6, 10649.);
+          N = normalize(N + vec3(cos(vD * 21. + w * 3.2) * .16 * dry, 0., (vz(q * 9. + 3., 36864.) - .5) * .22) * k + vec3(dents - .5, 0., vz(q * 2.6 + 40., 10649.) - .5) * .34 * dry * k);
+          grain = 1. + ((vz(q * 60., 245760.) - .5) * .34 + rip * .035 * dry + (dents - .5) * .16) * k;
+          { vec4 s = uShadowM * vec4(vP, 1.); vec3 c = s.xyz * .5 + .5; if (c.x > .01 && c.y > .01 && c.x < .99 && c.y < .99 && far < 60.) { float a = 0.; for (int y = -1; y < 2; y++) for (int x = -1; x < 2; x++) a += texture(uShadow, vec3(c.xy + vec2(x, y) * .0014, c.z - .0008)); sh = a / 9.; } }
+          #endif
+         
+          float n1 = fb(vec2(vD, z), 64.), n2 = fb(vec2(vD, z) + 31., 16.), dune = exp(-pow((z - 900.) / 380., 2.)) * smoothstep(700., 380., vD);
+          vec3 sand = mix(vec3(.60, .47, .30), vec3(.74, .61, .42), n1); sand *= mix(.42, 1., smoothstep(1., 13. + 6. * n1, vD)) * (.9 + .2 * n2);
+          vec3 grass = mix(vec3(.060, .078, .030), vec3(.235, .185, .080), n1 * 1.5 - .25); grass = mix(grass, vec3(.022, .036, .016), smoothstep(.48, .58, n2) * .9); grass = mix(grass, vec3(.30, .26, .20), smoothstep(.42, .62, slope + (n2 - .5) * .3) * .7);
+          float veg = smoothstep(55., 130., vD + (n1 - .5) * 120.) * (1. - dune * .93); vec3 alb = mix(sand, grass, veg) * grain; float nl = max(dot(N, SUN), 0.); vec3 amb = skyLod(vec3(0., 1., 0.), 7.) * (.55 + .45 * N.y); vec3 c = alb * (amb * .72 + SUNC * nl * 3.6 * sh);
+          vec3 V = vP - cameraPosition; float dist = length(V); c = applyHaze(c, V / dist, dist, .000105); o = vec4(c, 1.); }`;
+export class Shore {
+  constructor(sky, q) {
+    this.group = new THREE.Group(); const NX = 96, NZ = q.shoreZ, pos = [], idx = [];
+    for (let i = 0; i <= NX; i++) { const f = i / NX, d = -40 + 75 * f + 5100 * Math.pow(f, 3.1); for (let k = 0; k <= NZ; k++) pos.push(d, 0, k / NZ * PERIOD); }
+    for (let i = 0; i < NX; i++) for (let k = 0; k < NZ; k++) { const a = i * (NZ + 1) + k, b = a + NZ + 1; idx.push(a, a + 1, b, a + 1, b + 1, b); }
+    const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.instanceCount = 3; g.setAttribute('off', new THREE.InstancedBufferAttribute(new Float32Array([-1, 0, 1]), 1));
+    this.u = { ...SKY, uBase: { value: 0 }, uCam: { value: new THREE.Vector2() }, uTime: { value: 0 }, uShadow: { value: null }, uShadowM: { value: new THREE.Matrix4() } };
+    this.land = new THREE.Mesh(g, new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, uniforms: this.u, side: THREE.DoubleSide,
+      vertexShader: /* glsl */`in float off; uniform float uBase; uniform vec2 uCam; out vec3 vP; out float vD; ${shoreGLSL} ${noise} void main(){ float z = position.z + (off + uBase) * ${PERIOD.toFixed(1)}; vD = position.x; float near = smoothstep(540., 480., abs(z - uCam.y)) * smoothstep(248., 212., vD); vP = vec3(shoreLine(position.z) + position.x, land(position.x, position.z) - near * 4., z); gl_Position = projectionMatrix * viewMatrix * vec4(vP, 1.); }`,
+      fragmentShader: landFrag(false) })); this.land.frustumCulled = false; this.group.add(this.land);
+    // a finer strip near you, smooth enough to walk on: 128 m pieces laid out around the camera
+    { const ND = 184, NC = 32, p = [], ix = []; for (let i = 0; i <= ND; i++) for (let k = 0; k <= NC; k++) p.push(-40 + i / ND * 290, 0, k / NC * 128); for (let i = 0; i < ND; i++) for (let k = 0; k < NC; k++) { const a = i * (NC + 1) + k, b = a + NC + 1; ix.push(a, a + 1, b, a + 1, b + 1, b); }
+      const f = new THREE.InstancedBufferGeometry(); f.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); f.setIndex(ix); f.instanceCount = 9; f.setAttribute('off', new THREE.InstancedBufferAttribute(new Float32Array([-4, -3, -2, -1, 0, 1, 2, 3, 4]), 1));
+      this.near = new THREE.Mesh(f, new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, uniforms: this.u, side: THREE.DoubleSide, fragmentShader: landFrag(true),
+        vertexShader: /* glsl */`in float off; uniform vec2 uCam; out vec3 vP; out float vD; ${shoreGLSL} ${noise} void main(){ float z = position.z + (off + floor(uCam.y / 128.)) * 128.; vD = position.x; vP = vec3(shoreLine(z) + position.x, land(position.x, mod(z, ${PERIOD.toFixed(1)})), z); gl_Position = projectionMatrix * viewMatrix * vec4(vP, 1.); }` })); this.near.frustumCulled = false; this.group.add(this.near); }
+    // turbines on the ridge, turning in the vertex shader
+    const tv = [], ti = [], bl = []; const quad = (a, b, w0, w1, k) => { const i = tv.length / 3; tv.push(a[0] - w0, a[1], a[2], a[0] + w0, a[1], a[2], b[0] + w1, b[1], b[2], b[0] - w1, b[1], b[2]); bl.push(k, k, k, k); ti.push(i, i + 1, i + 2, i, i + 2, i + 3); };
+    quad([0, 0, 0], [0, 62, 0], 2.0, 1.1, 0); for (let k = 0; k < 3; k++) quad([0, 0, 0], [0, 31, 0], 1.4, .25, k + 1);
+    const tg = new THREE.InstancedBufferGeometry(); tg.setAttribute('position', new THREE.Float32BufferAttribute(tv, 3)); tg.setAttribute('bl', new THREE.Float32BufferAttribute(bl, 1)); tg.setIndex(ti); const io = []; for (let i = 0; i < 16; i++) for (let k = -1; k < 2; k++) io.push(1500 + 260 * Math.sin(i * 2.1), i * 256 + 40 * Math.sin(i * 5), k, i * 1.7); tg.setAttribute('io', new THREE.InstancedBufferAttribute(new Float32Array(io), 4)); tg.instanceCount = 48;
+    const tm = new THREE.Mesh(tg, new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, uniforms: this.u, side: THREE.DoubleSide, vertexShader: `in float bl; in vec4 io; uniform float uBase, uTime; out vec3 vP; ${shoreGLSL} ${noise} void main(){ vec3 p = position; if (bl > .5){ float a = uTime * 1.5 + io.w + bl * 2.0944, s = sin(a), c = cos(a); p = vec3(p.x * c - p.y * s, p.x * s + p.y * c + 62., 0.); } p = vec3(0., p.y, p.x); vP = vec3(shoreLine(io.y) + io.x, land(io.x, io.y) - 2., io.y + (io.z + uBase) * ${PERIOD.toFixed(1)}) + p; gl_Position = projectionMatrix * viewMatrix * vec4(vP, 1.); }`,
+      fragmentShader: `precision highp float; in vec3 vP; layout(location=0) out vec4 o; ${skyGLSL} void main(){ vec3 V = vP - cameraPosition; float d = length(V); vec3 c = vec3(.85) * (skyLod(vec3(0.,1.,0.), 7.) + SUNC * 1.5); o = vec4(applyHaze(c, V / d, d, .000105), 1.); }` })); tm.frustumCulled = false; this.group.add(tm);
+  }
+  update(t, cam) { this.near.visible = shoreLine(cam.z) - cam.x < 700; this.u.uCam.value.set(cam.x, this.near.visible ? cam.z : 1e6); this.u.uTime.value = t; this.u.uBase.value = Math.floor(cam.z / PERIOD); }
+}
+// Other riders: they tack up and down, and jump now and then
+export class Others {
+  constructor(n, rider, gear, tex) {
+    this.n = n; this.group = new THREE.Group(); this.k = Array.from({ length: n }, (_, i) => ({ x: -30 + (i * 97 % 310), z: -260 + i * 520 / n + (i % 2) * 40, s: i % 2 ? 1 : -1, v: 8 + (i * 1.7 % 3), next: 4 + i * 3.1, air: 0, T: 1, h: 0, turn: 40 + i * 13, ck: .8 }));
+    const tint = ['#ffffff', '#7fd0c8', '#ffd36b', '#9fb7ff', '#ff9c8a', '#c6e88a', '#ffffff', '#e0a8ff'].map(c => new THREE.Color(c));
+    const inst = (geo, mat, col) => { const m = new THREE.InstancedMesh(geo, mat, n); m.frustumCulled = false; if (col) for (let i = 0; i < n; i++) m.setColorAt(i, tint[i % 8]); this.group.add(m); return m; };
+    const canopy = new THREE.MeshStandardMaterial({ map: tex.kite_color, roughness: .6, side: THREE.DoubleSide, emissiveMap: tex.kite_color, emissive: 0x4a3a28 });
+    this.body = rider.map(p => inst(p.geo, p.mat)); this.can = inst(gear.canopy, canopy, true); this.fr = inst(gear.frame, canopy, false); this.lineP = new Float32Array(n * 4 * 3); this.lg = new THREE.BufferGeometry(); this.lg.setAttribute('position', new THREE.BufferAttribute(this.lineP, 3)); const l = new THREE.LineSegments(this.lg, new THREE.LineBasicMaterial({ color: 0x223038, transparent: true, opacity: .35 })); l.frustumCulled = false; this.group.add(l);
+  }
+  update(dt, t, waves, me) {
+    const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1), s = {}; const X = new THREE.Vector3(), Y = new THREE.Vector3(), Z = new THREE.Vector3();
+    for (const [i, k] of this.k.entries()) {
+      k.z += k.s * k.v * dt; k.x += dt * (.4 * Math.sin(t * .05 + i)); if (k.z - me.z > 420) { k.s = -1; } if (k.z - me.z < -420) { k.s = 1; } if (k.z - me.z > 900) k.z -= 1300; if (k.z - me.z < -900) k.z += 1300;
+      if (Math.abs(k.x - me.x) < 22 && Math.abs(k.z - me.z) < 60) k.x += dt * 5 * Math.sign(k.x - me.x || 1); if (k.x - me.x > 340) k.x -= 520; if (k.x - me.x < -260) k.x += 520; k.x = Math.min(k.x, shoreLine(k.z) - 60);
+      k.next -= dt; if (k.next < 0 && !k.air) { k.air = .001; k.T = 3 + Math.random() * 3; } if (k.air) { k.air += dt; if (k.air > k.T) { k.air = 0; k.next = 8 + Math.random() * 14; } }
+      const f = k.air ? k.air / k.T : 0, h = 4 * f * (1 - f) * k.T * k.T * .42; waves.at(k.x, k.z, t, s); const ck = k.air ? .15 : .82 + .05 * Math.sin(t + i); k.ck += (ck - k.ck) * (1 - Math.exp(-dt * 2));
+      const y = s.y + .06 + h; e.set(k.x, y, k.z); q.setFromAxisAngle(Y.set(0, 1, 0), k.s > 0 ? 0 : 0); m.compose(e, q, X.set(1, 1, k.s)); for (const b of this.body) b.setMatrixAt(i, m);
+      const n = Y.set(.36, Math.cos(k.ck), k.s * Math.sin(k.ck)).normalize(); const px = k.x + .3, py = y + .95, pz = k.z; e.set(px + n.x * 24, py + n.y * 24, pz + n.z * 24); Z.set(k.air ? 1 : .55, k.air ? 0 : -.2, k.air ? 0 : -k.s * .5).addScaledVector(n, -Z.dot(n)).normalize(); X.crossVectors(n, Z); m.makeBasis(X, n, Z).setPosition(e); this.can.setMatrixAt(i, m); this.fr.setMatrixAt(i, m);
+      for (let j = 0; j < 2; j++) { const w = j ? 1 : -1; this.lineP.set([px, py, pz, e.x + X.x * 1.9 * w - n.x * 1.2, e.y + X.y * 1.9 * w - n.y * 1.2, e.z + X.z * 1.9 * w - n.z * 1.2], (i * 4 + j * 2) * 3); }
+    }
+    for (const o of [...this.body, this.can, this.fr]) o.instanceMatrix.needsUpdate = true; this.lg.attributes.position.needsUpdate = true;
+  }
+}

@@ -1,0 +1,17 @@
+// Writes the .glb models as text modules: the page host serves .glb as a download, which public visitors don't get.
+// Also stores normals, bone weights and vertex colours as bytes instead of floats, which halves the download.
+import { readFileSync, writeFileSync } from 'node:fs';
+function shrink(b) {
+  const jl = b.readUInt32LE(12), J = JSON.parse(b.subarray(20, 20 + jl)), bin = b.subarray(28 + jl), parts = []; let at = 0; const kinds = {};
+  for (const m of J.meshes) for (const p of m.primitives) for (const [n, a] of Object.entries(p.attributes)) if (/^(NORMAL|WEIGHTS_0|COLOR_0)$/.test(n)) kinds[a] = n;
+  const put = (buf, o = {}) => { while (at % 4) { parts.push(Buffer.alloc(1)); at++; } J.bv.push({ buffer: 0, byteOffset: at, byteLength: buf.length, ...o }); parts.push(buf); at += buf.length; return J.bv.length - 1; }; J.bv = [];
+  J.accessors.forEach((a, i) => {
+    const v = J.bufferViews[a.bufferView], N = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4, MAT4: 16 }[a.type], S = { 5120: 1, 5121: 1, 5122: 2, 5123: 2, 5125: 4, 5126: 4 }[a.componentType], o = (v.byteOffset || 0) + (a.byteOffset || 0), st = v.byteStride || N * S, k = kinds[i]; delete a.byteOffset;
+    const get = (r, c) => { const q = o + r * st + c * S; return a.componentType === 5126 ? bin.readFloatLE(q) : a.componentType === 5123 ? bin.readUInt16LE(q) / 65535 : bin.readUInt8(q) / 255; };
+    if (k) { const out = Buffer.alloc(a.count * 4); for (let r = 0; r < a.count; r++) { if (k === 'WEIGHTS_0') { const w = [0, 1, 2, 3].map(c => get(r, c)), s = w.reduce((x, y) => x + y, 0) || 1, q = w.map(x => Math.round(x / s * 255)); q[q.indexOf(Math.max(...q))] += 255 - q.reduce((x, y) => x + y, 0); q.forEach((x, c) => out.writeUInt8(x, r * 4 + c)); } else for (let c = 0; c < N; c++) k === 'NORMAL' ? out.writeInt8(Math.round(Math.max(-1, Math.min(1, get(r, c))) * 127), r * 4 + c) : out.writeUInt8(Math.round(Math.max(0, Math.min(1, get(r, c))) * 255), r * 4 + c); }
+      a.componentType = k === 'NORMAL' ? 5120 : 5121; a.normalized = true; delete a.min; delete a.max; a.bufferView = put(out, { byteStride: 4 }); return; }
+    const out = Buffer.alloc(a.count * N * S); for (let r = 0; r < a.count; r++) bin.copy(out, r * N * S, o + r * st, o + r * st + N * S); a.bufferView = put(out, v.target === 34963 ? { target: 34963 } : {}); });
+  J.bufferViews = J.bv; delete J.bv; while (at % 4) { parts.push(Buffer.alloc(1)); at++; } J.buffers = [{ byteLength: at }]; J.extensionsUsed = [...new Set([...(J.extensionsUsed || []), 'KHR_mesh_quantization'])]; J.extensionsRequired = ['KHR_mesh_quantization'];
+  let js = Buffer.from(JSON.stringify(J)); js = Buffer.concat([js, Buffer.alloc((4 - js.length % 4) % 4, 32)]); const h = Buffer.alloc(20), h2 = Buffer.alloc(8); h.writeUInt32LE(0x46546c67, 0); h.writeUInt32LE(2, 4); h.writeUInt32LE(28 + js.length + at, 8); h.writeUInt32LE(js.length, 12); h.writeUInt32LE(0x4e4f534a, 16); h2.writeUInt32LE(at, 0); h2.writeUInt32LE(0x004e4942, 4); return Buffer.concat([h, js, h2, ...parts]);
+}
+for (const n of ['rider', 'gear', 'ana', 'mara', 'leo', 'tom']) { const u = new URL(`../assets/${n}`, import.meta.url), raw = readFileSync(u.pathname + '.glb'), b = shrink(raw); writeFileSync(u.pathname + '.glb.js', `// ${n}.glb as base64, made by tools/pack-models.mjs\nexport default \`\n${b.toString('base64').replace(/.{160}/g, '$&\n')}\`;\n`); console.log(n, raw.length, '->', b.length); }

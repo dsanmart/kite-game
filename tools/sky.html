@@ -1,0 +1,54 @@
+<!DOCTYPE html><canvas id=c></canvas><script>
+// Bakes assets/sky.jpg, and with ?day=light or ?day=storm the other two: u = azimuth, v = sqrt(elevation/90deg). Colour is stored as sqrt(radiance/4). Run with tools/bake-sky.cjs
+// cov: how much of the sky stays clear, sunK: sun on the clouds, amb: light inside them, dark: grey veil, seed: other clouds, hole: clear patch round the sun
+const DAY={day:{cov:.525,sunK:1,amb:1,dark:0,seed:0,hole:1,cir:1},light:{cov:.590,sunK:1.02,amb:1.05,dark:0,seed:41.3,hole:1,cir:.55},storm:{cov:.385,sunK:.20,amb:.62,dark:.86,seed:17.9,hole:0,cir:1.2}}[new URLSearchParams(location.search).get('day')||'day'],F=x=>x.toFixed(4);
+const FS=`#version 300 es
+precision highp float; out vec4 o; uniform vec2 res; uniform vec2 off; 
+const vec3 SUN=normalize(vec3(-.60,.285,.75)); const float PI=3.14159265;
+float h31(vec3 p){p=fract(p*vec3(.1031,.1030,.0973));p+=dot(p,p.yxz+33.33);return fract((p.x+p.y)*p.z);}
+float n3(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*f*(f*(f*6.-15.)+10.);vec2 e=vec2(0,1);
+ return mix(mix(mix(h31(i),h31(i+e.yxx),f.x),mix(h31(i+e.xyx),h31(i+e.yyx),f.x),f.y),mix(mix(h31(i+e.xxy),h31(i+e.yxy),f.x),mix(h31(i+e.xyy),h31(i+e.yyy),f.x),f.y),f.z);}
+float fbm(vec3 p,int n){float a=.5,s=0.;for(int i=0;i<n;i++){s+=a*n3(p);p=p*2.03+vec3(7.1,3.3,5.7);a*=.5;}return s;}
+float worley(vec3 p){vec3 i=floor(p),f=fract(p);float d=1.;for(int x=-1;x<=1;x++)for(int y=-1;y<=1;y++)for(int z=-1;z<=1;z++){vec3 g=vec3(x,y,z),q=i+g;vec3 r=g-f+vec3(h31(q),h31(q+17.3),h31(q+41.7));d=min(d,dot(r,r));}return sqrt(d);}
+// --- atmosphere: single scattering
+const float RE=6360e3,RA=6440e3; const vec3 BR=vec3(5.8e-6,13.5e-6,33.1e-6);
+float sph(vec3 p,vec3 d,float R){float b=dot(p,d),c=dot(p,p)-R*R;float h=b*b-c;return h<0.?-1.:-b+sqrt(h);}
+vec3 atmo(vec3 d,out vec3 Tsun){vec3 p=vec3(0,RE+10.,0);float L=sph(p,d,RA)/24.;vec3 sr=vec3(0),sm=vec3(0);float dr=0.,dm=0.;float BM=1.5e-5;
+ for(int i=0;i<24;i++){vec3 q=p+d*L*(float(i)+.5);float h=length(q)-RE;float r=exp(-h/8000.)*L,m=exp(-h/1100.)*L;dr+=r;dm+=m;float l2=sph(q,SUN,RA)/8.,r2=0.,m2=0.;for(int j=0;j<8;j++){float h2=length(q+SUN*l2*(float(j)+.5))-RE;r2+=exp(-h2/8000.)*l2;m2+=exp(-h2/1100.)*l2;}
+  vec3 T=exp(-BR*(dr+r2)-BM*1.1*(dm+m2)-vec3(.65e-6,1.88e-6,.085e-6)*(dr+r2));sr+=T*r;sm+=T*m;}
+ float mu=dot(d,SUN);float g=.76;float pm=3./(8.*PI)*((1.-g*g)*(1.+mu*mu))/((2.+g*g)*pow(1.+g*g-2.*g*mu,1.5));
+ vec3 c=(sr*BR*3./(16.*PI)*(1.+mu*mu)+sm*BM*pm)*20.;
+ float l3=sph(p,SUN,RA)/16.,r3=0.,m3=0.;for(int j=0;j<16;j++){float h2=length(p+SUN*l3*(float(j)+.5))-RE;r3+=exp(-h2/8000.)*l3;m3+=exp(-h2/1100.)*l3;}Tsun=exp(-BR*r3-BM*1.1*m3);
+ float hz=1.-exp(-dr*1.1e-5);c+=vec3(.125,.205,.33)*.62*hz+vec3(.34,.36,.37)*.55*pow(1.-clamp(d.y,0.,1.),9.); c*=1.12; return c;}
+// --- cumulus
+float cloud(vec3 p,bool hi){float alt=length(p+vec3(0,RE,0))-RE;float h=(alt-1150.)/1500.;if(h<0.||h>1.)return 0.;vec3 q=p*vec3(1,1.15,1);
+ float land=smoothstep(-4000.,16000.,p.x)*.05;float cov=fbm(vec3(p.x,0,p.z)*.00030+vec3(3.7+${F(DAY.seed)},0,8.9),4);float nearSun=exp(-pow(length(p.xz-vec2(-.62,.78)*4600.)/2100.,2.));cov=smoothstep(${F(DAY.cov)}-land,${F(DAY.cov+.165)}-land,cov-${F(.10*DAY.hole)}*nearSun);if(cov<=0.)return 0.;
+ float top=.25+.85*cov;float prof=smoothstep(0.,.05,h)*pow(clamp(1.-h/top,0.,1.),.55);float base=fbm(q*.0021+vec3(1.3,0,4.1),4);
+ float thr=mix(.98,.26,sqrt(cov)*prof);float d=(base-thr)*2.4;if(d<=0.)return 0.;if(hi){float w=worley(q*.0058),w2=worley(q*.0135+3.);d-=(.55*w+.30*w2)*.55*(1.1-min(d,1.))*mix(.55,1.,h);d-=.06*fbm(q*.03,2);}
+ return clamp(d*2.2,0.,1.);}
+vec4 clouds(vec3 d,vec3 sky,vec3 Ts,vec2 fc){if(d.y<.008)return vec4(0,0,0,1);vec3 p0=vec3(0,RE,0);float a=sph(p0,d,RE+1150.),b=sph(p0,d,RE+2650.);float jit=h31(vec3(fc,1.));float N=96.;float ds=min(b-a,14000.)/N;float t=a+ds*jit;vec3 L=vec3(0);float T=1.;float mu=dot(d,SUN);
+ float ph=mix(.055+.03*mu,.9*pow(max(0.,.5+.5*mu),14.)+.11,.6);
+ for(int i=0;i<96;i++){vec3 p=d*t;float c=cloud(p,true);if(c>.003){float od=0.,s=50.;vec3 q=p;for(int j=0;j<6;j++){q+=SUN*s;od+=cloud(q,j<3)*s;s*=1.75;}
+   float alt=(length(p+p0)-RE-1150.)/1500.;float beer=max(exp(-od*.016),.45*exp(-od*.0045));float powder=1.-.55*exp(-c*9.);
+   vec3 li=${F(DAY.sunK)}*Ts*vec3(1.0,.93,.82)*21.*beer*powder*ph*2.35+mix(vec3(.17,.23,.33),vec3(.34,.45,.62),alt)*${F(DAY.amb)};
+   float sg=c*.022;float tr=exp(-sg*ds);float hz=1.-exp(-t*2.6e-5);li=mix(li,sky*1.02,hz);L+=T*li*(1.-tr);T*=tr;if(T<.01)break;}
+  t+=ds;} return vec4(L,T);}
+float ridge(float az,float s,float seed){float r=0.,a=.5,f=s;for(int i=0;i<6;i++){float n=1.-abs(2.*n3(vec3(az*f,seed,float(i)*3.1))-1.);r+=a*n;f*=2.1;a*=.5;}return r;}
+vec3 shade(vec2 fc){vec2 uv=fc/res;float az=uv.x*2.*PI-PI;float el=uv.y*uv.y*PI*.5;vec3 d=vec3(cos(el)*cos(az),sin(el),cos(el)*sin(az));vec3 Ts;vec3 c=atmo(vec3(d.x,max(d.y,.004),d.z)/length(vec3(d.x,max(d.y,.004),d.z)),Ts);
+ // thin cirrus streaks
+ vec3 q=d/max(d.y,.05);vec2 cp=q.xz*vec2(.9,.35);cp=mat2(.92,.39,-.39,.92)*cp;float ci=fbm(vec3(cp*1.5+fbm(vec3(cp*2.,2.),3)*1.1,1.),6);ci=smoothstep(.50,.82,ci)*smoothstep(.05,.3,d.y)*${F(.8*Math.min(1,DAY.cir))};c=mix(c,c+Ts*vec3(.42,.40,.38)+.05,ci);
+ if(${F(DAY.dark)}>0.){float hb=pow(1.-clamp(d.y,0.,1.),7.);float br=fbm(vec3(d.xz/max(d.y,.06)*.55,2.),5);vec3 slate=mix(vec3(.105,.135,.165),vec3(.42,.47,.48),hb)*(.72+.75*br)+vec3(.20,.19,.16)*pow(max(dot(d,SUN),0.),9.);c=mix(c*.35,slate,${F(DAY.dark)});}
+ vec4 cl=clouds(d,c,Ts,fc);c=c*cl.a+cl.rgb;
+ // Morocco across the strait: towards +Z, swinging to +X
+ float c0=1.30;float x=az-c0;float env=smoothstep(-.95,-.25,x)*(1.-smoothstep(.35,.95,x));float hgt=1.7*(.004+.030*pow(ridge(az,4.3,2.),2.2)*(.55+1.1*exp(-pow((x+.10)/.13,2.))+.6*exp(-pow((x-.38)/.10,2.))))*env;float hg2=1.5*(.002+.013*pow(ridge(az,8.,9.),1.6))*env;
+ vec3 haze=c;vec3 hzc=atmo(normalize(vec3(d.x,.03,d.z)),Ts);if(${F(DAY.dark)}>0.)hzc=vec3(.36,.41,.43);float e=el;float aa=.00045;
+ float sl=ridge(az+.0008,4.3,2.)-ridge(az,4.3,2.);vec3 m1=mix(vec3(.10,.115,.14)+sl*9.*vec3(.2,.15,.1)+.03*fbm(vec3(az*160.,el*420.,0.),4),hzc,.44);c=mix(c,m1,smoothstep(hgt+aa,hgt-aa,e)*step(.001,env));vec3 m2=mix(vec3(.07,.085,.09)+.05*fbm(vec3(az*240.,el*500.,3.),4),hzc,.30);c=mix(c,m2,smoothstep(hg2+aa,hg2-aa,e)*step(.001,env));
+ return c;}
+void main(){vec3 c=shade(gl_FragCoord.xy+off);c=sqrt(clamp(c/4.,0.,1.));c+=(h31(vec3(gl_FragCoord.xy+off,9.))-.5)/255.*1.2;o=vec4(c,1);}`;
+window.bake=async(W,H,TW,TH)=>{const c=document.getElementById('c');c.width=TW;c.height=TH;const g=c.getContext('webgl2',{preserveDrawingBuffer:true,antialias:false});const sh=(t,s)=>{const x=g.createShader(t);g.shaderSource(x,s);g.compileShader(x);if(!g.getShaderParameter(x,g.COMPILE_STATUS))throw g.getShaderInfoLog(x);return x};
+ const p=g.createProgram();g.attachShader(p,sh(g.VERTEX_SHADER,`#version 300 es
+ void main(){vec2 q=vec2(gl_VertexID&1,gl_VertexID>>1)*4.-1.;gl_Position=vec4(q,0,1);}`));g.attachShader(p,sh(g.FRAGMENT_SHADER,FS));g.linkProgram(p);g.useProgram(p);g.uniform2f(g.getUniformLocation(p,'res'),W,H);const off=g.getUniformLocation(p,'off');
+ const out=document.createElement('canvas');out.width=W;out.height=H;const x=out.getContext('2d');g.viewport(0,0,TW,TH);
+ for(let j=window.J0;j<window.J1;j++)for(let i=0;i*TW<W;i++){g.uniform2f(off,i*TW,j*TH);g.drawArrays(g.TRIANGLES,0,3);g.finish();x.drawImage(c,i*TW,H-(j+1)*TH);}
+ return out.toDataURL('image/png')};
+</script>

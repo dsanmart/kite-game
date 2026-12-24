@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Levante kitesurfing</title>
+<meta name="claude:search" content="A realistic 3D kitesurfing game played in the browser with mouse and keyboard. The mouse is the control bar that flies the kite; keys work the board and the body. Ride off a long beach in Tarifa, send the kite to jump, then roll, grab, take the board off or loop the kite for points. It has free ride, a three-minute big air heat and a short lesson.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<canvas id="c" aria-label="Kitesurfing game"></canvas>
+
+<div id="hud">
+  <div class="tl"><b id="spd">0</b><span>knots</span></div>
+  <div class="tr"><b id="score">0</b><span>points</span><em id="clock"></em></div>
+  <div id="alt"><b id="altv">0.0</b><span>m</span></div>
+  <svg id="win" viewBox="0 0 240 182" aria-hidden="true">
+    <path class="sky" d="M28 108A92 92 0 0 1 212 108Z"/><path class="arc" d="M28 108A92 92 0 0 1 212 108Z"/><path id="ticks"/><text class="t12" x="120" y="-1">12</text>
+    <polyline id="trail"/><path id="cueArc" d=""/><path id="kl"/><g id="dot"><path d="M-13 6Q0 -14 13 6Q0 -3 -13 6Z"/><path class="nose" d="M0 -11V-19"/></g><g id="barg"><path d="M-20 0H20"/></g>
+    <text x="28" y="133">Power</text><text id="pw" class="r" x="212" y="133">Light</text><g id="pf"></g>
+    <text id="bl" x="28" y="173">Bar out</text><text id="bw" class="r" x="212" y="173">In</text><rect class="tr" x="84" y="165.500" width="104" height="5" rx="2.500"/><rect id="lf" x="84" y="165.500" width="0" height="5" rx="2.500"/><rect id="bk" x="116" y="161.500" width="8" height="13" rx="3"/>
+  </svg>
+  <p id="cue"></p>
+  <div id="wind"><svg viewBox="-32 -32 64 64" aria-hidden="true"><circle r="29"/><g id="windg"><path d="M0 -21L10 -5H4V19H-4V-5H-10Z"/></g></svg><p><span>Wind</span><b id="windv">30 kn</b></p></div>
+  <button id="map" type="button" aria-label="Map. Open your list of tricks"><canvas id="mapc"></canvas><span class="st"><b id="mapup"></b><span id="mapang"></span><span id="mapsea"></span></span></button>
+  <div id="pops" aria-live="polite"></div>
+  <p id="act"><kbd id="actk">E</kbd><span id="actt"></span></p>
+</div>
+<p id="say" aria-live="polite"></p>
+<div id="hint"><small id="hintstep"></small><p id="hinttext"></p></div>
+<div id="rec">Replay<span>any key to return</span></div>
+
+<main id="menu" class="screen on">
+  <header><h1>Levante</h1><p id="sub">Big air kitesurfing in Tarifa</p></header>
+  <div id="load0"><i id="bar0"></i></div>
+  <nav id="nav">
+    <button id="bLearn">Learn to ride<small>From first metres to first loop</small></button>
+    <button id="bFree">Free ride<small id="bestJump">No clock, no crowd</small></button>
+    <button id="bHeat">Big air heat<small id="bestHeat">Three minutes, best three tricks count</small></button>
+  </nav>
+  <div class="row"><fieldset id="day"><legend>Wind</legend><label><input type="radio" name="day" value="light"><span>Light<small>16 kn</small></span></label><label><input type="radio" name="day" value="levante" checked><span>Levante<small>30 kn</small></span></label><label><input type="radio" name="day" value="storm"><span>Storm<small>40 kn</small></span></label></fieldset>
+  <fieldset id="level"><legend>Help</legend><label><input type="radio" name="lv" value="rookie" checked><span>Rookie</span></label><label><input type="radio" name="lv" value="pro"><span>Pro</span></label></fieldset>
+  <button id="bKeys" class="quiet">Controls and settings</button></div>
+</main>
+
+<section id="pause" class="screen">
+  <div class="cols">
+    <div>
+      <h2 id="ptitle">Paused</h2>
+      <nav><button id="bGo">Continue</button><button id="bRe">Restart</button><button id="bRep">Watch last jump</button><button id="bLog">Your tricks</button><button id="bMenu">Back to menu</button></nav>
+      <div class="sets">
+        <label for="sSens">Bar sensitivity</label><input id="sSens" type="range" min=".6" max="1.8" step=".1"><output for="sSens"></output>
+        <label for="sWind">Wind</label><input id="sWind" type="range" min="14" max="40" step="1"><output for="sWind"></output>
+        <label for="sKite">Kite size</label><input id="sKite" type="range" min="7" max="12" step="1"><output for="sKite"></output>
+        <label for="sWave">Waves</label><input id="sWave" type="range" min=".4" max="1.6" step=".1"><output for="sWave"></output>
+        <label for="sVol">Sound</label><input id="sVol" type="range" min="0" max="1" step=".05"><output for="sVol"></output>
+        <label for="sQual">Picture quality</label><select id="sQual"><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select><output></output>
+        <label for="sBlur">Motion blur</label><input id="sBlur" type="checkbox"><output></output>
+        <label for="sShake">Camera shake</label><input id="sShake" type="checkbox"><output></output>
+      </div>
+    </div>
+    <div class="keys">
+      <h3>The bar is your mouse</h3>
+      <dl><dt>Left, right</dt><dd>Steer the kite</dd><dt>Towards you</dt><dd>Pull the bar in: more power, more float</dd><dt>Away</dt><dd>Let the bar out: less power</dd></dl>
+      <h3>On the water</h3>
+      <dl><dt><kbd>A</kbd> <kbd>D</kbd></dt><dd>Turn the board left, right. It stays on the course you leave it on</dd><dt><kbd>S</kbd></dt><dd>Dig in the edge and climb upwind</dd><dt><kbd>W</kbd></dt><dd>Flatten the board, turn downwind, go faster</dd><dt><kbd>Space</kbd></dt><dd>Hold to load, let go to pop</dd><dt>Transition</dt><dd>Move the kite slowly over the top with the bar let out, then pull it in as the board stops. Too fast and it lifts you, too little pull and you sink</dd></dl>
+      <h3>In the air</h3>
+      <dl><dt><kbd>S</kbd> <kbd>W</kbd></dt><dd>Back roll, front roll</dd><dt><kbd>A</kbd> <kbd>D</kbd></dt><dd>Spin</dd><dt><kbd>Q</kbd> <kbd>E</kbd></dt><dd>Grab. Add <kbd>W</kbd> or <kbd>S</kbd> for nose, tail, melon or stalefish</dd><dt><kbd>F</kbd></dt><dd>Board off. Add <kbd>A</kbd> or <kbd>D</kbd> to spin with it, <kbd>Q</kbd> or <kbd>E</kbd> for one foot</dd><dt><kbd>X</kbd></dt><dd>Handle pass, on Pro</dd><dt>Loops</dt><dd>Keep steering the way you sent the kite for a megaloop. For a contraloop, send it briefly, then steer hard the other way and let go when it is round</dd><dt><kbd>Q</kbd>+<kbd>E</kbd></dt><dd>Dark slide</dd><dt><kbd>Space</kbd></dt><dd>Legs out to land soft</dd></dl>
+      <h3>On the beach</h3>
+      <dl><dt><kbd>W</kbd> <kbd>S</kbd></dt><dd>Walk and run, step back</dd><dt><kbd>A</kbd> <kbd>D</kbd></dt><dd>Turn</dd><dt><kbd>Space</kbd></dt><dd>Jump. In the air, tap <kbd>W</kbd> or <kbd>S</kbd> to flip and <kbd>A</kbd> or <kbd>D</kbd> to spin</dd><dt><kbd>Q</kbd> <kbd>E</kbd> <kbd>F</kbd></dt><dd>Hold in the air to tuck, star or dive</dd><dt><kbd>G</kbd></dt><dd>Land the kite and put the board down, or pick them up again</dd><dt><kbd>E</kbd></dt><dd>Talk, high five, dance or play ball with someone near you, or climb the ladder</dd><dt>Places to jump</dt><dd>The jetty and its platform, the trampoline, the rocks and the dune</dd></dl>
+      <h3>Any time</h3>
+      <dl><dt><kbd>T</kbd></dt><dd>Your tricks. Clicking the map does the same</dd><dt><kbd>M</kbd></dt><dd>Hide or show the map</dd><dt><kbd>C</kbd></dt><dd>Change camera</dd><dt><kbd>V</kbd></dt><dd>Replay the last jump</dd><dt><kbd>R</kbd></dt><dd>Start again</dd><dt><kbd>Esc</kbd></dt><dd>Pause</dd></dl>
+    </div>
+  </div>
+</section>
+
+<section id="log" class="screen">
+  <div class="logw">
+    <div><h2>Your tricks</h2><p id="logsum"></p><p id="logturn"></p><p id="lognone">Nothing yet. Hold Space, send the kite across the top and let go: your first jump will be listed here. So will every transition.</p><ol id="loglist"></ol><h3>Challenges <span id="goaln"></span></h3><ul id="goals"></ul></div>
+    <div class="logm"><canvas id="logc" aria-label="Map of where you landed each trick"></canvas></div>
+  </div>
+  <nav><button id="bLog2">Back to riding</button></nav>
+</section>
+
+<section id="result" class="screen">
+  <h2>Heat over</h2><p class="big"><b id="rTotal">0</b><span id="rBest"></span></p><ol id="rList"></ol>
+  <nav><button id="bAgain">Ride another heat</button><button id="bMenu2">Back to menu</button></nav>
+</section>
+<p id="err" role="alert"></p>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>
