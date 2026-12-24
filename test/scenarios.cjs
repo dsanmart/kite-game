@@ -124,6 +124,11 @@ module.exports.sound = async ({ p, run, G, W, H }) => {
   await G(`(async () => { const q = await import('./src/sim/spot.js'), s = __game.sim, c = q.pierAt(0); s.reset(shore + 24, c); s.pos.y = q.ground(s.pos.x, c) + .96; return 1; })()`); await run(1.2, 1 / 30, 0); await G('__game.sim.heading = Math.PI, 1'); await heard(); await p.keyboard.down('KeyW'); await run(3, 1 / 30); await p.keyboard.up('KeyW'); h = await heard(); need(/foot-wood/.test(h), 'steps on wood: ' + h.slice(0, 80));
   need(await G('__game.sound.music') === 0, 'music is off to begin with'); await p.keyboard.press('Escape'); await run(.1); await p.waitForTimeout(600); need(await G('__game.sound.out.gain.value') < .05, 'quiet when paused'); await p.locator('#sMusic').evaluate(e => { e.value = .5; e.dispatchEvent(new Event('input', { bubbles: true })); e.dispatchEvent(new Event('change', { bubbles: true })); }); await p.click('#bGo'); await run(.6); await p.waitForTimeout(900); need(await G('__game.sound.mus.gain.value') > .2 && await G('!!__game.sound.nm'), 'music plays when you turn it up');
 };
+// every button in the menu can be reached and pressed, also in a small window
+module.exports.window = async ({ p, run }) => {
+  for (const [width, height] of [[480, 270], [1024, 500], [1440, 900]]) { await p.setViewportSize({ width, height }); await run(.1);
+    for (const q of ['#bLearn', '#bFree', '#bHeat', '#bKeys', '[name=day][value=storm]+span', '[name=lv][value=pro]+span', '[name=style][value=acid]+span', '[name=head][value=cap]+span']) await p.locator(q).click({ trial: true, timeout: 15000 }).catch(e => { throw new Error(`${q} cannot be reached at ${width}x${height}: ${e.message.slice(0, 700)}`); }); console.log('ok  ', width + 'x' + height); }
+};
 // style: outfits and headwear change at once, and the rider shows off: hand in the water, shaka, a cheer after a good jump, a dance on the sand
 module.exports.style = async o => {
   const { p, shot, run, G, W, H } = o, need = (ok, what) => { console.log(ok ? 'ok  ' : 'BAD ', what); if (!ok) throw new Error('style: ' + what); }, seen = () => G(`__game.world.rider.meshes.filter(m => m.visible).map(m => m.name).join(' ')`), pick = (n, v) => p.locator(`[name=${n}][value=${v}]`).check({ force: true });

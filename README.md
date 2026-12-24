@@ -174,7 +174,7 @@ node test/play.cjs /tmp free
 node tools/media.cjs jump whale
 ```
 
-Other scenarios: `learn` `heat` `map` `beach` `cue` `camera` `views` `menu` `live` `turns` `jetty` `people` `gear` `ball` `goals` `days` `newtricks` `sealife` `phone` `quality` `sound` `style` `flow`. `node test/sound.cjs /tmp/sound` records each kind of sound and measures it. After rebuilding a model or a texture, run `node tools/pack-models.mjs` and `python tools/pack-textures.py`.
+Other scenarios: `learn` `heat` `map` `beach` `cue` `camera` `views` `menu` `live` `turns` `jetty` `people` `gear` `ball` `goals` `days` `newtricks` `sealife` `phone` `quality` `sound` `style` `flow` `window`. `node test/sound.cjs /tmp/sound` records each kind of sound and measures it. After rebuilding a model or a texture, run `node tools/pack-models.mjs` and `python tools/pack-textures.py`.
 
 ## Credits
 

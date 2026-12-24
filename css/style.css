@@ -50,8 +50,9 @@ body.play #map{pointer-events:auto}#mapc{position:static;display:block;width:100
 /* menus sit over the live scene */
 .screen{position:fixed;inset:0;display:none;padding:clamp(20px,5vw,64px);overflow:auto}
 .screen.on{display:flex;flex-direction:column}
-#menu{justify-content:flex-end;gap:22px;background:linear-gradient(75deg,#0f2230cc,#0f223066 34%,#0f223000 60%)}
+#menu{gap:22px;background:linear-gradient(75deg,#0f2230cc,#0f223066 34%,#0f223000 60%)}
 #menu header{margin-top:auto}
+@media(max-height:520px){#menu{gap:10px;padding:16px 24px}#menu h1{font-size:44px}#menu button{padding:8px 14px 9px;min-height:40px;font-size:18px}#menu fieldset span{padding:7px 11px}}
 h1{font-size:clamp(64px,11vw,148px);line-height:.88;font-weight:600;letter-spacing:-.025em;margin-left:-.04em}
 #sub{font-size:22px;margin-top:10px}
 h2{font-size:44px;line-height:1.05;font-weight:600;margin-bottom:18px}h3{font-size:20px;font-weight:600;margin:20px 0 6px}h3:first-child{margin-top:0}
