@@ -14,6 +14,7 @@ const FINGERS = ['index', 'middle', 'ring', 'pinky'];
 import { Motion, CLIPS, momentAt, motionReady } from './motion.js';
 import { Moves } from './moves.js';
 import { wetSurface } from './skin.js';
+import { Breeze, hairMaterial, flutter } from './hair.js';
 export class RiderModel {
   constructor(gltf, gear, tex) {
     this.root = gltf.scene; this.rig = null; this.b = {}; this.rest = {}; this.meshes = [];
@@ -36,15 +37,23 @@ export class RiderModel {
       for (const n of FINGERS) { const J = [1, 2, 3].map(k => at(`${n}_0${k}_${s}`)), seg = [[J[1][0] - J[0][0], J[1][1] - J[0][1]], [J[2][0] - J[1][0], J[2][1] - J[1][1]]]; this.fin[n + s] = { j: J[0], l: [Math.hypot(...seg[0]), Math.hypot(...seg[1])], r: [Math.atan2(seg[0][1], seg[0][0]), Math.atan2(seg[1][1], seg[1][0]), Math.atan2(seg[1][1], seg[1][0]) + .12] }; } }
     if (!gear) { this.group = new THREE.Group(); this.group.add(this.root); this.w = {}; for (const n in this.b) this.w[n] = { p: v(), q: new Q4() }; this.pel = v(); this.lookQ = null; this.ph = 0; return; }   // only the skeleton: the people on the beach use the same one
     const orm = m => ({ map: tex[m + '_color'], normalMap: tex[m + '_normal'], aoMap: tex[m + '_orm'], roughnessMap: tex[m + '_orm'], metalnessMap: tex[m + '_orm'], roughness: 1, metalness: 1 });
-    // a wet suit has a thin glossy film of water on it. wet: 1 just out of the water, 0 dry
-    this.wet = { value: .8 }; const skinned = orm('body'); skinned.metalnessMap = null; skinned.metalness = 0;
-    this.mat = { body: wetSurface(new THREE.MeshPhysicalMaterial({ ...skinned, clearcoat: .42, clearcoatRoughness: .30 }), { wrinkles: tex.body_wrinkle, wet: this.wet, suit: true, beadsPer: 330 }), gear: wetSurface(new THREE.MeshPhysicalMaterial({ ...orm('gear'), clearcoat: .22, clearcoatRoughness: .34 }), { wet: this.wet, beadsPer: 260 }) };
-    for (const m of this.meshes) { m.material = /body/.test(m.name) ? this.mat.body : this.mat.gear; m.castShadow = m.receiveShadow = true; m.frustumCulled = false; }
+    // water makes everything shine. wet: 1 just out of the water, 0 dry
+    this.wet = { value: .8 }; this.breeze = new Breeze(); this.wind = 30; const skinned = orm('body'); skinned.metalnessMap = null; skinned.metalness = 0; this.wrinkle = { value: tex.body_wrinkle || new THREE.DataTexture(new Uint8Array([128, 128, 255, 255]), 1, 1) }; this.wrinkle.value.needsUpdate = true;
+    const fabric = () => wetSurface(new THREE.MeshPhysicalMaterial({ ...orm('gear'), clearcoat: .22, clearcoatRoughness: .34 }), { wet: this.wet, beadsPer: 260 });
+    this.mat = { body: wetSurface(new THREE.MeshPhysicalMaterial({ ...skinned, clearcoat: .42, clearcoatRoughness: .30 }), { wrinkles: this.wrinkle, wet: this.wet, suit: true, beadsPer: 330, under: this.under = { value: 1 } }), gear: fabric(), shorts: flutter(fabric(), this.breeze), hair: hairMaterial(tex.hair, this.breeze, this.wet) };
+    for (const m of this.meshes) { m.material = this.mat[/body/.test(m.name) ? 'body' : /hair/.test(m.name) ? 'hair' : /shorts/.test(m.name) ? 'shorts' : 'gear']; m.castShadow = m.receiveShadow = true; m.frustumCulled = false; } this.head('hair');
     this.group = new THREE.Group(); this.group.add(this.root);
     this.board = new THREE.Mesh(gear.board, new THREE.MeshPhysicalMaterial({ map: tex.board_color, roughness: .42, metalness: 0, clearcoat: .8, clearcoatRoughness: .15 })); this.board.castShadow = this.board.receiveShadow = true; this.board.frustumCulled = false; this.group.add(this.board);
     this.bar = new THREE.Mesh(gear.bar, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .7 })); this.bar.castShadow = true; this.bar.frustumCulled = false; this.group.add(this.bar);
     this.w = {}; for (const n in this.b) this.w[n] = { p: v(), q: new Q4() };
     this.hook = v(); this.barC = v(); this.barX = v(1, 0, 0); this.pel = v(); this.chest = v(); this.headP = v(); this.reset();
+  }
+  // what is on the head: loose hair, a cap or a helmet. The hair underneath shows where it would
+  head(what) { this.onHead = what; const show = { hair: ['hairnape', 'hairlow', 'hairtop'], cap: ['hairnape', 'hairlow', 'cap'], helmet: ['hairnape', 'helmet'] }[what]; for (const m of this.meshes) if (/hair|cap|helmet/.test(m.name)) m.visible = show.includes(m.name); }
+  // skin: 'body' in shorts, 'wet' in a wetsuit. cloth: which colours. T: loaded textures
+  dress(skin, cloth, T) {
+    const b = this.mat.body; b.map = T[skin + '_color']; b.normalMap = T[skin + '_normal']; b.aoMap = b.roughnessMap = T[skin + '_orm']; if (T.body_wrinkle) this.wrinkle.value = T.body_wrinkle; for (const m of [this.mat.gear, this.mat.shorts]) m.map = T[cloth + '_color'];
+    for (const m of this.meshes) if (m.name === 'shorts') m.visible = skin === 'body'; this.under.value = skin === 'body' ? 1 : 0;
   }
   reset() { this.psi = 0; this.air = 0; this.cr = .3; this.flex = 0; this.off = 0; this.grabW = 0; this.grabV = v(); this.spin = 0; this.lastYaw = 0; this.lastMode = 'ride'; this.lookQ = null; this.barS = null; this.foot1 = 0; this.kick = 0; this.sway = v(); this.lv = null; this.nh = 0; this.flip = 0; this.hold = 0; this.sunk = 0; this.fold = 0; this.tws = 0; this.ph = 0; this.foot = 0; this.pull = 0; this.need = 0; this.moves?.reset(); this.nose = 0; this.last = null; this.soft = null; this.motion?.reset(); this.float = 0; this.stw = 0; this.face = 0; this.kt = 0; this.kdS = null; this.fl = undefined; }
   // world orientation of a bone -> stored, position follows from the parent
@@ -74,13 +83,18 @@ export class RiderModel {
   // grip: { at: centre of the bar from the wrist, ax: along the bar, w: how closed the hand is on it }
   hand(s, dir, palm, curl, thumb = .5, grip = null) {
     const f = this.f0['hand_' + s], d = dir.clone().normalize(), p = perp(palm, d).normalize(), q = basis(v().crossVectors(d, p), d, p).multiply(f.q), ax = v().crossVectors(d, p); this.turn('hand_' + s, q);
-    for (const [i, n] of FINGERS.entries()) { let t = 0; const gt = grip && this.wrap(this.fin[n + s], grip.at.dot(d), grip.at.dot(p), .0235); for (let k = 1; k <= 3; k++) { t += curl * (k === 1 ? 1.15 : k === 2 ? 1.45 : .8) * (.94 + i * .04); if (gt) t += (gt[k - 1] - t) * grip.w; this.turn(`${n}_0${k}_${s}`, new Q4().setFromAxisAngle(ax, t).multiply(q)); } }
+    for (const [i, n] of FINGERS.entries()) { let t = 0; const gt = grip && this.wrap(this.fin[n + s], grip.at.dot(d), grip.at.dot(p), .0235); const sk = this.shk || 0, cu = curl + ((i < 3 ? 1.12 : .02) - curl) * sk, q1 = sk && i === 3 ? q.clone().premultiply(new Q4().setFromAxisAngle(v().crossVectors(d, f.across.clone().applyQuaternion(q)).normalize(), -.32 * sk)) : this.fst ? q.clone().multiply(new Q4().slerp(new Q4().setFromUnitVectors(this.fanDir(s, n), this.fanDir(s, 'middle')), .85 * this.fst)) : q; for (let k = 1; k <= 3; k++) { const b0 = cu * (k === 1 ? 1.15 : k === 2 ? 1.45 : .8) * (.94 + i * .04); t += b0 + ([1.62, 1.66, .95][k - 1] - b0) * (this.fst || 0); if (gt) t += (gt[k - 1] - t) * grip.w; this.turn(`${n}_0${k}_${s}`, new Q4().setFromAxisAngle(ax, t).multiply(q1)); } }
     if (grip && grip.w > .5) {                                                            // thumb goes round the other side and closes over the fingers
       const o = grip.ax.clone().multiplyScalar(Math.sign(grip.ax.dot(ax)) * f.flip || 1), c = grip.at.clone().addScaledVector(o, .030), pt = [c.clone().addScaledVector(d, -.026).addScaledVector(p, .004), c.clone().addScaledVector(d, -.004).addScaledVector(p, .032), c.clone().addScaledVector(d, .030).addScaledVector(p, .034)], R = this.rest;
       for (let k = 1; k <= 3; k++) { const nme = `thumb_0${k}_${s}`, par = this.w[this.b[nme].parent.name], here = this.rest[nme].lp.clone().applyQuaternion(par.q).add(par.p).sub(this.w['hand_' + s].p), rd = (k < 3 ? R[`thumb_0${k + 1}_${s}`].p.clone().sub(R[nme].p) : R[nme].p.clone().sub(R[`thumb_02_${s}`].p)).normalize().applyQuaternion(q), to = pt[k - 1].clone().sub(here).normalize(); this.turn(nme, new Q4().setFromUnitVectors(rd, to).multiply(q)); }
       return;
     }
-    let t = 0; for (let k = 1; k <= 3; k++) { t += thumb * (k === 1 ? .5 : .55); this.turn(`thumb_0${k}_${s}`, new Q4().setFromAxisAngle(ax, t).multiply(q)); }
+    if (this.fst > .5) {                                                                   // thumb folded over the front of a fist
+      const ac = f.across.clone().applyQuaternion(q), R = this.rest, at = (a, b, c) => d.clone().multiplyScalar(a).addScaledVector(p, b).addScaledVector(ac, c), pt = [at(.062, .030, .036), at(.078, .056, .016), at(.074, .060, -.012)];
+      for (let k = 1; k <= 3; k++) { const nme = `thumb_0${k}_${s}`, par = this.w[this.b[nme].parent.name], here = R[nme].lp.clone().applyQuaternion(par.q).add(par.p).sub(this.w['hand_' + s].p), rd = (k < 3 ? R[`thumb_0${k + 1}_${s}`].p.clone().sub(R[nme].p) : R[nme].p.clone().sub(R[`thumb_02_${s}`].p)).normalize().applyQuaternion(q); this.turn(nme, new Q4().setFromUnitVectors(rd, pt[k - 1].clone().sub(here).normalize()).multiply(q)); }
+      return;
+    }
+    const sk = this.shk || 0, out = new Q4().setFromAxisAngle(v().crossVectors(d, f.across.clone().applyQuaternion(q)).normalize(), .55 * sk); let t = -.25 * sk; for (let k = 1; k <= 3; k++) { t += thumb * (1 - sk) * (k === 1 ? .5 : .55); this.turn(`thumb_0${k}_${s}`, new Q4().setFromAxisAngle(ax, t).multiply(out).multiply(q)); }
   }
   // loosely curled fingers on a hand that is already turned the right way (delta away from rest)
   fingers(s, delta, curl = .3) { const f = this.f0['hand_' + s], d = f.dir.clone().applyQuaternion(delta), p = f.palm.clone().applyQuaternion(delta), ax = v().crossVectors(d, p).normalize(); const mid = this.fanDir(s, 'middle'); for (const [i, n] of FINGERS.entries()) { const fan = new Q4().slerp(new Q4().setFromUnitVectors(this.fanDir(s, n), mid), .62); let t = 0; for (let k = 1; k <= 3; k++) { t += curl * (k === 1 ? .9 : k === 2 ? 1.35 : .8) * (.85 + i * .12); this.turn(`${n}_0${k}_${s}`, new Q4().setFromAxisAngle(ax, t).multiply(delta).multiply(fan)); } } let t = 0; for (let k = 1; k <= 3; k++) { t += curl * .45; this.turn(`thumb_0${k}_${s}`, new Q4().setFromAxisAngle(ax, t).multiply(delta)); } }
@@ -162,7 +176,7 @@ export class RiderModel {
     // soaked in the water, sprayed while riding, and on the beach the sun dries you in about a minute and a half
     if (this.wet) { const w = this.wet, to = S.mode === 'swim' || S.mode === 'crash' && !S.dry ? 1 : S.mode === 'ride' ? .62 + .25 * Math.min(1, S.speed / 12) : S.mode === 'air' ? .55 : .06; w.value += (to - w.value) * (1 - Math.exp(-dt * (to > w.value ? (to === 1 ? 5 : .5) : S.mode === 'air' ? .05 : .026))); }
     const way = S.mode === 'walk' || S.mode === 'leap' || S.gear || S.mode === 'climb' ? 'foot' : S.mode === 'swim' || S.mode === 'crash' ? 'water' : 'kite', first = !this.last; if (this.way !== way && !first) this.handover(way === 'water' ? .22 : .34); this.way = way; if (this.soft) { this.soft.t += dt; if (this.soft.t > this.soft.T) this.soft = null; }
-    if (way === 'foot' && motionReady()) this.onFoot(S, dt); else this.onBoard(S, dt); this.soften(); this.remember();
+    if (way === 'foot' && motionReady()) this.onFoot(S, dt); else this.onBoard(S, dt); this.soften(); this.remember(); if (this.breeze) this.breeze.update(S, dt, this.wind, this.w.head.p.clone().add(this.pel), this.pel, v(0, 1, 0).applyQuaternion(this.w.head.q.clone().multiply(M4Q.copy(this.rest.head.q).invert())));
   }
   onBoard(S, dt) {
     dt = Math.min(dt, .05); const inAir = S.mode === 'air', crash = S.mode === 'crash', swim = S.mode === 'swim', leap = S.mode === 'leap', walk = S.mode === 'walk' || leap, ride = S.mode === 'ride', n = from(S.kn), t = S.t;
@@ -177,6 +191,8 @@ export class RiderModel {
     const T = v(Math.cos(h), 0, Math.sin(h)), up = from(S.up).normalize(), dirUp = v(0, 1, 0);
     const lv = from(S.vel); if (!this.lv) this.lv = lv.clone(); const acc = lv.clone().sub(this.lv).multiplyScalar(1 / Math.max(dt, .004)); this.lv.copy(lv); this.sway.lerp(acc.clampLength(0, 40), 1 - Math.exp(-dt * 7));
     let U = up.clone(); if (ride) U.addScaledVector(T, clamp(-.012 * this.sway.dot(T), -.16, .16)).normalize(); else if (inAir) U.addScaledVector(perp(this.sway, U), -.010).normalize();   // legs trail behind when the kite yanks
+    // laid out over the water: lean on until a hand can reach it
+    this.lay = ease(this.lay || 0, ride ? (S.drag || 0) * sm(3, 6, S.speed) : 0, ride ? 5 : 12, dt); if (this.lay > .01) { const o = v(-Math.cos(this.psi), 0, -Math.sin(this.psi)), th = Math.acos(clamp(U.dot(o), -1, 1)); U = rotV(U, v().crossVectors(U, o).normalize(), clamp(th - .50, 0, .62) * this.lay); }
     let F = perp(v(Math.cos(this.psi), 0, Math.sin(this.psi)), U).normalize();
     // the harness pulls you round to face the kite: the chest first, in the air the hips and board as well
     { const kf = perp(from(S.kp).sub(from(S.pos)).normalize(), U), hor = kf.length(), L0 = v().crossVectors(U, F), az = Math.atan2(kf.dot(L0), kf.dot(F)), w = sm(.12, .5, hor) * (1 - .9 * this.grabW), spin = inAir ? sm(3.5, 1, Math.abs(S.yawV)) * sm(1.2, .2, Math.abs(Math.sin(S.yaw / 2)) * 2) : 1;
@@ -243,7 +259,7 @@ export class RiderModel {
     this.bar.position.copy(this.barC); this.bar.quaternion.copy(basis(bX.clone().negate(), bY, v().crossVectors(bX.clone().negate(), bY))); this.bar.updateMatrixWorld();
 
     // ---- hands
-    const busy = Math.max(this.foot1, this.off, this.grabW, stw) > .03; if (!busy || this.fl === undefined) this.fl = T.dot(X) > 0; const frontIsLeft = this.fl, rear = frontIsLeft ? 'r' : 'l', frontH = frontIsLeft ? 'l' : 'r';
+    const busy = Math.max(this.foot1, this.off, this.grabW, stw, K.aw, this.lay) > .03; if (!busy || this.fl === undefined) this.fl = T.dot(X) > 0; const frontIsLeft = this.fl, rear = frontIsLeft ? 'r' : 'l', frontH = frontIsLeft ? 'l' : 'r';
     let gh = null; if (S.grab) { gh = { Indy: [rear, .03, .19], 'Tail grab': [rear, .55, .10], Stalefish: [rear, .10, -.19], Melon: [frontH, .05, -.19], Mute: [frontH, .12, .19], 'Nose grab': [frontH, .55, .10] }[S.grab]; this.gh = gh; const sx = gh[0] === 'l' ? 1 : -1; this.grabV.set(-sx * (.55 + gh[1]), 0, 0); } else if (this.grabW < .03) this.gh = null; gh = this.gh;
     const chinv = chestQ.clone(); const local = (x, y, z) => v(x, y, z).applyQuaternion(chinv);
     this.board.position.copy(bp); this.board.quaternion.copy(bq);
@@ -256,18 +272,28 @@ export class RiderModel {
     for (const s of ['l', 'r']) {
       const sg = s === 'l' ? 1 : -1, sh = 'clavicle_' + s, on = this.barC.clone().addScaledVector(bX, -sg * (1 - pz) * (this.gh && this.grabW > .3 ? .045 : .105)), palm = kd.clone().multiplyScalar(.75).addScaledVector(bY, -.0).normalize(), ddir = v().crossVectors(bX, kd).multiplyScalar(-1).normalize(); if (ddir.dot(cu) < 0) ddir.negate();
       let hd = ddir.clone().multiplyScalar(.62).addScaledVector(kd, .78).normalize(), pal = perp(kd.clone().multiplyScalar(.62).addScaledVector(ddir, -.78), hd).normalize(), wrist = on.clone().addScaledVector(hd, -.100).addScaledVector(pal, -.030), curl = 1, thumb = .9, free = 0;
-      const blend = (w, wr, d2, p2, cu2) => { if (w <= .001) return; free = Math.max(free, w); wrist.lerp(wr, w); hd.lerp(d2, w).normalize(); pal.lerp(p2, w).normalize(); curl += (cu2 - curl) * w; thumb += (.25 - thumb) * w; };
+      const blend = (w, wr, d2, p2, cu2, th2) => { if (w <= .001) return; free = Math.max(free, w); wrist.lerp(wr, w); hd.lerp(d2, w).normalize(); pal.lerp(p2, w).normalize(); curl += (cu2 - curl) * w; thumb += ((th2 ?? .25) - thumb) * w; };
       if (this.gh && this.gh[0] === s) { const g = this.gh, along2 = (g[1] > .4 ? (g[0] === rear) === (this.b0 = true) : false); const lx = g[1] > .4 ? g[1] * (s === 'l' ? 1 : -1) * 1 : (s === 'l' ? g[1] : -g[1]); const e0 = v(lx, .01, g[2]).applyQuaternion(this.board.quaternion).add(this.board.position), out = g[1] > .4 ? v(Math.sign(lx), 0, 0) : v(0, 0, Math.sign(g[2])); out.applyQuaternion(this.board.quaternion); const bn = v(0, 1, 0).applyQuaternion(this.board.quaternion); blend(sm(.22, .97, this.grabW), e0.clone().addScaledVector(out, .045).addScaledVector(bn, .075), bn.clone().multiplyScalar(-1).addScaledVector(out, .1), out.clone().negate(), .75); }
       if (pz) { const first = S.passDir > 0 ? 'l' : 'r', w = s === first ? sm(.55, .66, ps) * sm(.97, .84, ps) : sm(.03, .15, ps) * sm(.54, .43, ps); blend(w, P.clone().add(local(.50 * sg, .40, .16)), local(.75 * sg, .55, .25), local(0, -.5, .8), .3); }   // one hand carries the bar behind the back, the other takes it over
       if (this.off > .01 && s === rear) { const bqz = this.board.quaternion, gp = v(0, .055, 0).applyQuaternion(bqz).add(this.board.position), bn = v(0, 1, 0).applyQuaternion(bqz), bz = v(0, 0, 1).applyQuaternion(bqz); if (bz.dot(cu) > 0) bz.negate(); blend(sm(0, .5, this.off), gp.clone().addScaledVector(bz, -.085).addScaledVector(bn, .03), bz.clone(), bn.clone().negate(), .95); }
       if (this.foot1 > .01 && s === rear) blend(this.foot1 * .9, P.clone().add(local(.62 * sg, .55, -.05)), local(.8 * sg, .5, 0), local(0, -.4, 1), .15);
-      if (K.aw > .01 && s === rear) blend(clamp(K.aw, 0, 1), this.shoulder(chestQ).add(P).add(local(K.ax * sg, K.ay, K.az)), local(.85 * sg, .2 + K.ay, .1), local(0, -.6, .7), .2);
+      this.shk = this.fst = 0; const fw = clamp(s === rear ? K.aw : K.bw, 0, 1) * (s === rear ? 1 - this.lay : 1);
+      if (fw > .01) {                                                                        // a free hand: loose, a fist or a shaka
+        const sk = clamp(K.sh, 0, 1), fi = clamp(K.fi, 0, 1), wave = Math.sin(t * 11) * .42 * sk, a = v(K.ax, K.ay + .06, K.az).normalize(); this.shk = sk * fw; this.fst = fi * fw;
+        const hdir = local(sg * (a.x * (1 - sk) + sk * (.12 + wave)), a.y * (1 - sk) + sk + fi * .25, a.z * (1 - sk) + sk * .12), low = K.ay < -.2 && !sk ? 1 : 0; blend(fw, this.shoulder(chestQ).add(P).add(local(K.ax * sg, K.ay, K.az)), hdir, sk > .3 ? local(-sg * .45, 0, 1) : low ? local(-sg * .9, 0, .3) : local(-sg * .2, -.6 + fi * .4, .7), .18 + fi * .95, .25 + fi * 1.1);
+      }
+      if (this.lay > .01 && s === rear) {                                                     // trailing in the water
+        const sh0 = this.shoulder(chestQ).add(P).add(local(sg * .2, 0, 0)), o = v(-Math.cos(this.psi), 0, -Math.sin(this.psi)), at = sh0.clone().addScaledVector(o, .17).addScaledVector(T, -.30), n0 = S.sn; at.y = S.sy - ((at.x - S.pos.x) * n0.x + (at.z - S.pos.z) * n0.z) / Math.max(.5, n0.y) + .055 + .02 * Math.sin(t * 7); blend(sm(.15, .8, this.lay), at, T.clone().multiplyScalar(-.75).addScaledVector(o, .25).add(v(0, -.55, 0)), T.clone().multiplyScalar(-.35).add(v(0, -.8, 0)).addScaledVector(o, .1), .12); this.dip = { at, w: this.lay };
+      }
       if (crash) blend(sm(0, .15, S.modeT) * sm(1.6, .9, S.modeT), P.clone().add(local(.55 * sg, .35 + .25 * Math.sin(t * 7 + sg), .15 * Math.cos(t * 6 + sg))), local(.7 * sg, .6, .1), local(0, -.5, .8), .2);
       if (walk && s === this.carry) { const bqz = this.board.quaternion, rail = v(0, .0, .175).applyQuaternion(bqz).add(this.board.position); blend(sm(.2, .9, this.foot), rail.addScaledVector(X, sg * .035).add(v(0, .055, 0)), v(0, -1, 0).addScaledVector(X, -sg * .15).normalize(), X.clone().multiplyScalar(-sg), .9); }
       if (leap && s !== this.carry) { const k = Math.max(S.tuck, S.star, S.dive), tg = v(sg * .28, -.30, .34).multiplyScalar(S.tuck).add(v(sg * .62, .30, .06).multiplyScalar(S.star)).add(v(sg * .08, .74, .16).multiplyScalar(S.dive)).multiplyScalar(1 / Math.max(.001, S.tuck + S.star + S.dive)); blend(sm(.1, .8, k), this.shoulder(chestQ).add(P).add(local(tg.x, tg.y, tg.z)), local(sg * (.2 + S.star), S.star * .5 + S.dive - .6 * S.tuck, .35), local(-sg * .6, 0, .5 - S.dive), .25); }   // let go of the bar
       // the wrist gives a little when the forearm comes in from the side; then the hand is set so the bar lies across the palm
       const place = () => { const r = wrist.clone().sub(P), q = r.clone().applyQuaternion(chestQ.clone().invert()); this.turn(sh, chestQ.clone().multiply(turnZ(sg * clamp((q.y - .35) * .55, -.12, .42))).multiply(turnY(-sg * clamp((q.z - .2) * .8, -.1, .5)))); return this.ik('upperarm_' + s, 'lowerarm_' + s, this.len.upper, this.len.fore, r, local(sg * .75, -.8, -.35)); };
       let fd = place(); for (let k = 0; k < 2; k++) { const b = hd.dot(fd); if (b > .45) break; hd.addScaledVector(fd, .55 - b).normalize(); if (!free) { pal = perp(pal, hd).normalize(); wrist = on.clone().addScaledVector(hd, -.100).addScaledVector(pal, -.030); } fd = place(); }
+      if (free > .02) {                                                                      // a wrist only turns so far: keep the palm within reach of the forearm
+        const dq = this.w['lowerarm_' + s].q.clone().multiply(this.rest['lowerarm_' + s].q.clone().invert()), n0 = perp(this.f0['hand_' + s].palm.clone().applyQuaternion(dq), hd).normalize(), p0 = perp(pal, hd).normalize(), an = Math.atan2(v().crossVectors(n0, p0).dot(hd), n0.dot(p0)); pal = rotV(p0, hd, (clamp(an, -1.15, 1.15) - an) * sm(.02, .4, free));
+      }
       this.hand(s, hd, pal, curl, thumb, free < .5 ? { at: on.clone().sub(P).sub(this.w['lowerarm_' + s].p).addScaledVector(fd, -this.len.fore), ax: bX, w: 1 - sm(0, .5, free) } : null);
     }
     if (this.gh && this.grabW > .5) { const m = this.miss['upperarm_' + this.gh[0]]; this.need = clamp(this.need + (m > .004 ? m * 14 + .3 : m < .001 ? -.05 : 0) * dt, 0, .5); } else this.need = ease(this.need, 0, 5, dt);   // fold and tuck until the hand really is on the rail

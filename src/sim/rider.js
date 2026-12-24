@@ -120,6 +120,8 @@ export class Sim {
     if (!air && want.y < .58) { const h = norm(V(want.x, 0, want.z), V(-1, 0, 0)); want = V(h.x * .815, .58, h.z * .815); }
     if (this.mode === 'crash' || walk) want = V(0, 1, 0);
     this.up = norm(lerpV(this.up, want, 1 - Math.exp(-dt * (air ? 4 : 7))));
+    // style, nothing more: lay out and trail a hand, throw a shaka
+    { const r = this.mode === 'ride' && this.modeT > .7 && !inp.load; this.drag = approach(this.drag || 0, r && inp.grabF && this.speed > 3 ? 1 : 0, 3.2, dt); this.shaka = Math.max(0, r && inp.grabB && !inp.grabF ? 1 : (this.shaka || 0) - dt * (r ? 1.1 : 6)); }
     this.absorb = approach(this.absorb, 0, 4, dt); this.stumbleT = Math.max(0, (this.stumbleT || 0) - dt * 1.1); this.stanceT = Math.min(1, this.stanceT + dt * 2.2);
     this.contacts(inp, dt); this.turns.step(this, dt);
   }

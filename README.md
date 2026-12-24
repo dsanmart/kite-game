@@ -36,6 +36,23 @@ Hold `Space` to load the edge, throw the kite across the top of the sky, let go.
 </tr>
 </table>
 
+### Do it with style
+
+<table>
+<tr>
+<td width="40%"><img src="docs/media/flow.gif" alt="The rider lays out over the water with a hand trailing in it, then throws a shaka"></td>
+<td width="20%"><img src="docs/media/sunset.jpg" alt="Sunset: loose hair, tattoos and printed shorts"></td>
+<td width="20%"><img src="docs/media/acid.jpg" alt="Acid: cap worn backwards, green and blue"></td>
+<td width="20%"><img src="docs/media/classic.jpg" alt="Classic: wetsuit and helmet"></td>
+</tr>
+<tr>
+<td align="center"><kbd>Q</kbd> trail a hand, <kbd>E</kbd> shaka</td>
+<td align="center">Sunset</td>
+<td align="center">Acid</td>
+<td align="center">Classic</td>
+</tr>
+</table>
+
 ### Pick your wind
 
 | Light | Levante | Storm |
@@ -104,7 +121,7 @@ New to kiting? Start with **Learn to ride**. It takes you from your first metres
 | `W` `S` | Bear away, climb upwind | Front roll, back roll | Run, step back. In a jump: flip |
 | `A` `D` | Turn the board | Spin | Turn. In a jump: spin |
 | `Space` | Hold to load, let go to pop | Legs out for a soft landing | Jump |
-| `Q` `E` | | Grab. Add `W` or `S` for others | In a jump: tuck, star. `E` also talks, high fives, dances, plays ball, climbs the ladder |
+| `Q` `E` | Lay out and trail a hand, throw a shaka | Grab. Add `W` or `S` for others | In a jump: tuck, star. `E` also talks, high fives, dances (alone too), plays ball, climbs the ladder |
 | `F` | | Board off | In a jump: dive |
 | `X` | | Handle pass, on Pro | |
 | `G` | | | Put your gear down, pick it up |
@@ -127,7 +144,8 @@ Every jump is named and scored from what your body and the kite really did.
 - **You ride the water you see.** The same waves move the board and the picture. The sandbar really does flatten the sea behind it.
 - **People move like people.** Walking, flips, dancing and high fives are real motion capture, blended live, with feet that stay planted.
 - **Kite moves are animated in Blender** as key poses for each phase of a trick. Hands stay on the bar and feet in the straps while the physics decides the rest.
-- **The rider gets wet.** The suit shines and beads when you come out of the sea, then dries on the beach. Folds appear where a joint bends.
+- **The rider has style.** Three outfits, and loose hair, a cap or a helmet. Hair and shorts move with the wind you ride into. On a calm stretch one hand comes off the bar, and a good landing gets a celebration.
+- **The rider gets wet.** Skin, hair and suit shine when you come out of the sea, then dry on the beach.
 - **Every sound is made in code.** Wind, lines, board, steps, thunder and the radio at the bar all have a place, so you hear where the kite is. There is optional music that grows with your jumps. Turn it up in the settings.
 - **Models, textures and skies are made by scripts in this repository.** The body starts from the MakeHuman base mesh.
 
@@ -156,7 +174,7 @@ node test/play.cjs /tmp free
 node tools/media.cjs jump whale
 ```
 
-Other scenarios: `learn` `heat` `map` `beach` `cue` `camera` `views` `menu` `live` `turns` `jetty` `people` `gear` `ball` `goals` `days` `newtricks` `sealife` `phone` `quality` `sound`. `node test/sound.cjs /tmp/sound` records each kind of sound and measures it. After rebuilding a model or a texture, run `node tools/pack-models.mjs` and `python tools/pack-textures.py`.
+Other scenarios: `learn` `heat` `map` `beach` `cue` `camera` `views` `menu` `live` `turns` `jetty` `people` `gear` `ball` `goals` `days` `newtricks` `sealife` `phone` `quality` `sound` `style` `flow`. `node test/sound.cjs /tmp/sound` records each kind of sound and measures it. After rebuilding a model or a texture, run `node tools/pack-models.mjs` and `python tools/pack-textures.py`.
 
 ## Credits
 

@@ -4,6 +4,8 @@ const $ = id => document.getElementById(id), clamp = (x, a, b) => Math.min(b, Ma
 const HI = ['Hola!', 'Hey, nice board.', 'Buenas!', 'Hey there!', 'Morning!'], DODGE = ['Whoa!', 'Careful!', 'Hey, hey!', 'Easy!'], BUMP = ['Ouch! Watch it.', 'Hey! I’m standing here.', 'Oof. Slow down!'], SAND = ['Hey, mind the sand!', 'Watch the towel!'];
 const TALK = ['The Levante has been up for four days now.', 'I saw someone clear the jetty yesterday.', 'Water’s warm. You have no excuse.', 'Let the bar out before you turn round. Trust me.', 'Send the kite, wait for the pull, then pop.', 'I only came for the chips at the bar.', 'My kite is in a tree. Don’t ask.'], SITTING = ['I’m not moving until sunset.', 'Five more minutes in the sun.', 'You go. I’ll watch.'], BAR = ['The bar is open. Life is good.', 'One more and I’ll go out. Maybe.'];
 const upright = f => f.kind !== 'lie' && (f.kind !== 'sit' || f.up) && f.kind !== 'swim';
+// alone on the sand and in a good mood
+const SOLO = ['dance2', 'happy', 'salsa', 'dance3', 'cheer', 'dance'];
 export class Social {
   constructor(goals, sound) { this.goals = goals; this.sound = sound; this.reset(); }
   reset() { this.t = 0; this.line = null; this.who = null; this.still = 0; this.off = null; this.clap = 0; this.show(''); this.words(null); }
@@ -35,10 +37,10 @@ export class Social {
   prompt(S, sim, dt) {
     const B = this.B, slow = Math.abs(S.walkV) < .4 && S.mode === 'walk'; this.still = slow ? this.still + dt : 0; const g = S.gear, near = g && Math.hypot(g.x - S.pos.x, g.z - S.pos.z) < 3.2;
     if (S.act?.ball) this.show('E', B && B.phase === 'fly' && B.to === 3 && B.T - B.tt < .75 ? 'Now!' : B?.run ? `${B.run} in a row` : 'Press as the ball arrives'); else if (S.act) this.show('');
-    else if (sim.ladder) this.show('E', 'Climb the ladder'); else if (this.ballSpot && S.mode === 'walk') this.show('E', 'Play ball'); else if (this.who) this.show('E', this.verb(this.who)); else if (near && S.mode === 'walk') this.show('G', 'Pick up your gear'); else if (!g && this.still > 1.2 && !sim.onDeck && sim.depth < -.12) this.show('G', 'Put your gear down'); else this.show('');
+    else if (sim.ladder) this.show('E', 'Climb the ladder'); else if (this.ballSpot && S.mode === 'walk') this.show('E', 'Play ball'); else if (this.who) this.show('E', this.verb(this.who)); else if (near && S.mode === 'walk') this.show('G', 'Pick up your gear'); else if (g && this.still > 2.5 && !sim.act) this.show('E', 'Dance'); else if (!g && this.still > 1.2 && !sim.onDeck && sim.depth < -.12) this.show('G', 'Put your gear down'); else this.show('');
   }
   key(S) {
-    const sim = this.sim, f = this.who, B = this.B; if (!sim) return; if (sim.act?.ball) { if (B) B.press = S.t; return; } if (sim.act?.loop) { sim.act = null; return; } if (sim.act) return; if (sim.ladder) return void sim.startClimb();
+    const sim = this.sim, f = this.who, B = this.B; if (!sim) return; if (sim.act?.ball) { if (B) B.press = S.t; return; } if (sim.act?.loop) { sim.act = null; return; } if (sim.act) return; if (sim.ladder) return void sim.startClimb(); if (!f && !this.ballSpot) { if (S.mode === 'walk' && S.gear) { const c = SOLO[this.solo = ((this.solo ?? -1) + 1) % SOLO.length]; sim.startAct({ clip: c, dur: 4.5, free: .5, loop: /dance|salsa/.test(c), }); } return; }
     if (S.mode !== 'walk') return; if (this.ballSpot) { const p = this.ballSpot; sim.startAct({ clip: 'waitM', loop: true, free: .5, x: p.x, z: p.z, h: p.h, ball: { p: null, w: 0 } }); if (B) { B.joined = true; B.run = 0; } return; }
     if (!f) return; const s = this.st(f), dx = f.x - S.pos.x, dz = f.z - S.pos.z, d = Math.hypot(dx, dz) || 1, ux = dx / d, uz = dz / d, to = Math.atan2(uz, ux), back = Math.atan2(-uz, -ux), head = { x: f.x, y: f.y + (upright(f) ? 1.62 : .8), z: f.z }, what = this.verb(f);
     if (what === 'High five') { const D = .92, p = { x: f.x - ux * D * .5, y: f.y + 1.56, z: f.z - uz * D * .5 }, t0 = sim.t; if (!sim.startAct({ clip: 'five', dur: 1.55, x: f.x - ux * D, z: f.z - uz * D, h: to, touch: p, hand: S.gear ? 'r' : 'l', look: head })) return; this.react(f, 'five', 1.6, back); s.touch = { touch: p, hand: 'r', t0 }; s.fived = true; this.clap = t0 + .77; this.clapAt = p; this.goals.five(f.key); this.say(f, pick(['Vamos!', 'Yes!', 'Good stuff.'], h(f.seed, 3)), 1.8); }

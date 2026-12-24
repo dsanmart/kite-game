@@ -16,11 +16,17 @@ class Body:
         d, i = s.t.query(X, k=k, workers=-1); w = 1 / (d ** 2 + 2.5e-5); w /= w.sum(1, keepdims=True)
         return (((X[:, None] - s.P[i]) * s.N[i]).sum(2) * w).sum(1), d[:, 0]
 
+class Span(Body):
+    """a body together with a smoothed copy that bridges its hollows: cloth lies over both, so it never cuts into the skin"""
+    def __init__(s, a, b): s.P, s.N, s.t, s.a, s.b = a.P, a.N, a.t, a, b
+    def dist(s, X, k=14): d, n = s.a.dist(X, k); return np.minimum(d, s.b.dist(X, k)[0]), n
+
 def garment(name, body, box, inner, thick, cut, h=.0035, r=.006, faces=9000, relief=None):
-    """box: ((x0, y0, z0), (x1, y1, z1)). inner: gap to the skin. thick: number or function of points. cut(P) > 0 inside, in metres"""
+    """box: ((x0, y0, z0), (x1, y1, z1)). inner: gap to the skin, thick: numbers or functions of points. cut(P) > 0 inside, in metres"""
     lo, hi = np.array(box[0], float), np.array(box[1], float); n = np.ceil((hi - lo) / h).astype(int) + 1; g = np.stack(np.meshgrid(*[lo[i] + np.arange(n[i]) * h for i in range(3)], indexing='ij'), 3).reshape(-1, 3)
     # a coarse look first: only points near the layer are worth the full distance
-    near = np.full(len(g), .05); dd, _ = body.t.query(g, k=1, workers=-1, distance_upper_bound=.07); c = cut(g); ok = np.isfinite(dd) & (c > -.03); d = np.full(len(g), .1); d[ok] = body.dist(g[ok])[0]
+    near = np.full(len(g), .05); dd, _ = body.t.query(g, k=1, workers=-1, distance_upper_bound=.07); c = cut(g); ok = np.isfinite(dd) & (c > -.03); d = np.full(len(g), .1); d[ok] = body.dist(g[ok])[0]; gap = inner; inner = np.full(len(g), 0. if callable(gap) else float(gap)); 
+    if callable(gap): inner[ok] = gap(g[ok])
     t = np.full(len(g), float(thick) if np.isscalar(thick) else 0.); 
     if not np.isscalar(thick): t[ok] = thick(g[ok])
     a = np.abs(d - inner - t / 2) - t / 2; b = -c; rr = np.minimum(r, t * .48 + 1e-4)
@@ -32,6 +38,34 @@ def garment(name, body, box, inner, thick, cut, h=.0035, r=.006, faces=9000, rel
     if len(fs) > faces: m = ob.modifiers.new('d', 'DECIMATE'); m.ratio = faces / len(fs); bpy.ops.object.modifier_apply(modifier='d')
     for p in ob.data.polygons: p.use_smooth = True
     n0 = np.array([p.normal for p in ob.data.polygons]); c0 = np.array([p.center for p in ob.data.polygons])      # outside out
-    q, i = body.t.query(c0); far = q > inner + .5 * (float(np.max(t)) if len(t) else 0)
+    q, i = body.t.query(c0); far = q > (gap(c0) if callable(gap) else gap) + .5 * (float(np.max(t)) if len(t) else 0)
     if far.any() and (n0[far] * (c0[far] - body.P[i[far]])).sum() < 0: ob.data.flip_normals()
+    return ob
+
+def sheet(name, body, box, gap, thick, cut, h=.0045, faces=6000):
+    """Thin cloth: one clean surface at `gap` from the body, trimmed exactly along cut = 0, then given a little thickness."""
+    import bmesh; from cut import clip, hem
+    lo, hi = np.array(box[0], float), np.array(box[1], float); n = np.ceil((hi - lo) / h).astype(int) + 1; g = np.stack(np.meshgrid(*[lo[i] + np.arange(n[i]) * h for i in range(3)], indexing='ij'), 3).reshape(-1, 3)
+    dd, _ = body.t.query(g, k=1, workers=-1, distance_upper_bound=.09); ok = np.isfinite(dd) & (cut(g) > -.03); f = np.full(len(g), .05); f[ok] = body.dist(g[ok])[0] - (gap(g[ok]) if callable(gap) else gap)
+    v, fs, _, _ = marching_cubes(f.reshape(n), 0, spacing=(h, h, h)); v = v + lo; me = bpy.data.meshes.new(name); me.from_pydata(v.tolist(), [], fs[:, ::-1].tolist()); me.update(); ob = bpy.data.objects.new(name, me); bpy.context.scene.collection.objects.link(ob); bpy.ops.object.select_all(action='DESELECT'); ob.select_set(True); bpy.context.view_layer.objects.active = ob
+    def mod(kind, **k):
+        m = ob.modifiers.new('m', kind); [setattr(m, a, b) for a, b in k.items()]; bpy.ops.object.modifier_apply(modifier='m')
+    mod('SMOOTH', factor=.5, iterations=3); 
+    if len(fs) > faces: mod('DECIMATE', ratio=faces / len(fs))
+    bm = bmesh.new(); bm.from_mesh(ob.data); lay = bm.verts.layers.float.new('f'); c = cut(np.array([q.co for q in bm.verts]))
+    for q, x in zip(bm.verts, c): q[lay] = float(x)
+    clip(bm, lay); hem(bm, 5); seen = set(); keep = []                       # drop crumbs
+    for q in bm.verts:
+        if q in seen: continue
+        st, isl = [q], []; seen.add(q)
+        while st:
+            a = st.pop(); isl.append(a)
+            for e in a.link_edges:
+                b = e.other_vert(a)
+                if b not in seen: seen.add(b); st.append(b)
+        if len(isl) < 200: keep += isl
+    bmesh.ops.delete(bm, geom=keep, context='VERTS'); bm.normal_update(); bm.to_mesh(ob.data); bm.free(); c0 = np.array([p.center for p in ob.data.polygons]); n0 = np.array([p.normal for p in ob.data.polygons]); q, i = body.t.query(c0)
+    if (n0 * (c0 - body.P[i])).sum() < 0: ob.data.flip_normals()
+    mod('SOLIDIFY', thickness=thick, offset=1, use_rim=True)
+    for p in ob.data.polygons: p.use_smooth = True
     return ob

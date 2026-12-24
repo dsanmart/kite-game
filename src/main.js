@@ -1,7 +1,7 @@
 // Game flow: menu, lesson, free ride, heat, pause, replay. The simulation, the picture and the sound live in their own files.
 import { Sim, emptyInput } from './sim/rider.js';
 import { judge, judgeTurn, judgeLeap, ground } from './sim/tricks.js';
-import { World, loadAssets, QUALITY } from './scene.js';
+import { World, loadAssets, QUALITY, STYLES } from './scene.js';
 import { Input } from './input.js';
 import { snap } from './state.js';
 import { Hud } from './hud.js';
@@ -17,7 +17,7 @@ import { Social } from './social.js';
 const $ = id => document.getElementById(id), KEY = 'levante-1';
 const store = { load() { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } }, save(o) { try { localStorage.setItem(KEY, JSON.stringify(o)); } catch { /* private window: play on without saving */ } } };
 const calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
-const saved = store.load(), set = { sens: 1, wind: 30, kite: 9, wave: 1, vol: .8, music: 0, qual: 'auto', blur: !calm, shake: !calm, level: 'rookie', day: 'levante', ...saved.set }, best = { jump: 0, heat: 0, trick: 0, trickName: '', ...saved.best };
+const saved = store.load(), set = { sens: 1, wind: 30, kite: 9, wave: 1, vol: .8, music: 0, qual: 'auto', blur: !calm, shake: !calm, level: 'rookie', day: 'levante', style: 'sunset', head: 'hair', ...saved.set }, best = { jump: 0, heat: 0, trick: 0, trickName: '', ...saved.best };
 if (saved.set && !saved.v && set.qual === 'medium') set.qual = 'auto';   // before there was an automatic setting
 if (!QUALITY[set.qual]) set.qual = 'auto'; if (!QUALITY[set.auto]) set.auto = guess(); const level = () => set.qual === 'auto' ? set.auto : set.qual; const keep = () => store.save({ set, best, v: 2 });
 const goals = new Goals(best, w => { keep(); hud.pop(`Challenge done: ${w[1]}`, `${goals.count} of ${GOALS.length}`); sound.tone(659, .5, .05); sound.tone(988, .6, .04, .1); });
@@ -57,7 +57,7 @@ function events(list) {
       if (r.crash) { if (r.height > 1.2 || r.air > 1) hud.pop(r.why, `${r.name}, ${r.height.toFixed(1)} m`, 'bad'); }
       else if (r.counts && r.height > 1.3) {
         g.score += r.score; g.names.push(r.name); if (g.names.length > 6) g.names.shift(); g.tricks.push(r); const pb = r.height > best.jump && r.height > 3; if (pb) best.jump = r.height; if (r.score > best.trick) { best.trick = r.score; best.trickName = r.name; } keep();
-        hud.pop(`${r.name}  +${r.score.toLocaleString('en-GB')}`, `${r.height.toFixed(1)} m, ${r.air.toFixed(1)} s, ${r.stumble ? 'stumbled on landing' : r.land.toLowerCase() + ' landing'}${pb ? '. Your highest yet' : ''}`); sound.tone(523, .4, .045); if (r.score > 1500) sound.tone(784, .6, .045, .08);
+        hud.pop(`${r.name}  +${r.score.toLocaleString('en-GB')}`, `${r.height.toFixed(1)} m, ${r.air.toFixed(1)} s, ${r.stumble ? 'stumbled on landing' : r.land.toLowerCase() + ' landing'}${pb ? '. Your highest yet' : ''}`); sound.tone(523, .4, .045); if (!r.stumble) { const big = pb || r.height > 9 || r.score > 1200; sim.cheer = { k: big ? 'claim' : ['pump', 'arms', 'shaka'][g.tricks.length % 3], t: sim.t + .5 }; } if (r.score > 1500) sound.tone(784, .6, .045, .08);
         if (g.mode === 'heat') { const top = [...g.tricks].sort((a, b) => b.score - a.score).slice(0, 3); g.score = top.reduce((s, x) => s + x.score, 0); }
       }
       tut?.event(e, r.crash ? null : r);
@@ -133,7 +133,7 @@ function build() {
   const old = $('c'); if (world) { const n = old.cloneNode(); old.replaceWith(n); world.r.dispose(); }
   world = new World($('c'), assets, level()); gpu = new GpuTimer(world.r.getContext()); easy = 0; judge0 = null;   world.life.sound = (what, p) => { if (screen !== 'play' || !S) return; if (what === 'blow') sound.blow(1, p); else sound.hit(1, 1, p); };
   world.waves = sim.waves; { const d = devicePixelRatio || 1, k = world.q.scale; res = level() === 'low' ? 1 : Math.max(1, Math.min(d, 1.35) / Math.min(d, k)); }   // sharp from the start on dense screens; perf() takes it from there
-  S = snap(sim); size(); world.makeOthers(ridePose()); apply();
+  S = snap(sim); size(); world.makeOthers(ridePose()); world.rider.head(set.head); apply();
   world.warm();
   $('c').addEventListener('webglcontextlost', e => { e.preventDefault(); fail('The graphics card dropped the connection. Reload the page to carry on.'); });
 }
@@ -148,6 +148,10 @@ for (const r of document.querySelectorAll('[name=lv]')) { r.checked = r.value ==
 function pickDay() { for (const r of document.querySelectorAll('[name=day]')) r.checked = r.value === set.day; }
 if (!DAYS[set.day]) set.day = 'levante'; pickDay();
 for (const r of document.querySelectorAll('[name=day]')) r.addEventListener('change', () => { const d = DAYS[set.day = r.value]; for (const [id, v] of [['sWind', d.wind], ['sKite', d.kite], ['sWave', d.wave]]) { const e = $(id); e.value = v; e.dispatchEvent(new Event('input')); } keep(); });
+// who you are: an outfit, and what is on your head
+if (!STYLES[set.style]) set.style = 'sunset'; if (!['hair', 'cap', 'helmet'].includes(set.head)) set.head = 'hair';
+for (const r of document.querySelectorAll('[name=style]')) { r.checked = r.value === set.style; r.addEventListener('change', () => { const w = set.style = r.value; keep(); assets.wear(w).then(l => { if (set.style !== w) return; assets.worn = w; world.rider.dress(...l, assets.T); world.warm(); }).catch(() => hud.pop('That outfit did not load', 'Try again in a moment', 'bad')); }); }
+for (const r of document.querySelectorAll('[name=head]')) { r.checked = r.value === set.head; r.addEventListener('change', () => { set.head = r.value; keep(); world.rider.head(set.head); }); }
 $('bLearn').onclick = () => begin('learn'); $('bFree').onclick = () => begin('free'); $('bHeat').onclick = $('bAgain').onclick = () => begin('heat'); $('bKeys').onclick = () => pause(true); $('bGo').onclick = resume; $('bRe').onclick = () => begin(g.mode); $('bRep').onclick = startReplay; $('bLog').onclick = $('map').onclick = openLog; $('bLog2').onclick = closeLog; $('map').tabIndex = -1; $('map').addEventListener('pointerenter', () => { input.over = true; if (path.length) sim.park = path[0]; }); $('map').addEventListener('pointerleave', () => { input.over = false; }); $('bMenu').onclick = $('bMenu2').onclick = menu;
 input.on = { KeyE: () => { if (screen === 'play') social.key(S); }, KeyG: () => { if (screen !== 'play') return; const no = social.gear(S); if (no) hud.pop(no === 'far' ? 'Your gear is further along' : 'Not here', no === 'far' ? 'It is marked on the map' : 'Go onto the dry sand first'); }, KeyX: () => { if (screen === 'play' && set.level !== 'pro' && S.mode === 'air' && S.clear > 2) hud.pop('Handle pass is a Pro trick', 'Choose Pro in the menu to unhook'); }, KeyT: openLog, KeyM: () => { if (screen === 'play') map.toggle(); }, Escape: () => { if (screen === 'log') closeLog(); else if (screen === 'play') pause(); else if (screen === 'pause') resume(); else if (screen === 'replay') endReplay(); }, blur: () => { if (screen === 'play') pause(); }, KeyC: () => { if (screen === 'play') { view = world.rig.cycle(); world.post.first = true; } }, KeyR: () => { if (screen === 'play') begin(g.mode); }, KeyV: () => { if (screen === 'play') startReplay(); } };
 addEventListener('keydown', e => { if (screen === 'replay' && !e.repeat && e.code !== 'KeyV' && e.code !== 'Escape') endReplay(); }); addEventListener('pointerdown', () => { if (screen === 'replay') endReplay(); }); addEventListener('resize', () => { if (world) size(); if (screen === 'log') log.draw(); });
@@ -155,6 +159,6 @@ document.addEventListener('visibilitychange', () => { if (document.hidden && scr
 
 (async () => {
   try { const t = document.createElement('canvas').getContext('webgl2'); if (!t) return fail('This game needs WebGL 2. Try a current version of Chrome, Edge, Firefox or Safari with hardware acceleration switched on.'); t.getExtension('WEBGL_lose_context')?.loseContext(); } catch { /* let the real renderer report it */ }
-  try { assets = await loadAssets(p => { $('bar0').style.width = Math.round(p * 100) + '%'; }); sim = new Sim({ knots: set.wind, kite: set.kite, waves: set.wave }); build(); labels(); await world.warm(); document.body.classList.add('ready'); window.__game = { get S() { return S; }, get g() { return g; }, get screen() { return screen; }, get world() { return world; }, get sim() { return sim; }, step, input, begin, replay, get tut() { return tut; }, map, log, social, goals, sound, get res() { return res; }, auto: { get level() { return level(); }, verdict } }; requestAnimationFrame(t => { last = t; tick(t); }); assets.rest().then(c => world.addPeople(c)).then(() => document.body.classList.add('full')).catch(e => console.warn('No people on the beach: ' + e.message)); }
+  try { assets = await loadAssets(p => { $('bar0').style.width = Math.round(p * 100) + '%'; }, set.style); assets.worn = set.style; sim = new Sim({ knots: set.wind, kite: set.kite, waves: set.wave }); build(); labels(); await world.warm(); document.body.classList.add('ready'); window.__game = { get S() { return S; }, get g() { return g; }, get screen() { return screen; }, get world() { return world; }, get sim() { return sim; }, step, input, begin, replay, get tut() { return tut; }, map, log, social, goals, sound, get res() { return res; }, auto: { get level() { return level(); }, verdict } }; requestAnimationFrame(t => { last = t; tick(t); }); assets.rest().then(c => world.addPeople(c)).then(() => document.body.classList.add('full')).catch(e => console.warn('No people on the beach: ' + e.message)); }
   catch (e) { console.error(e); fail('The game could not start: ' + (e?.message || e)); }
 })();

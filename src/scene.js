@@ -22,15 +22,20 @@ export const QUALITY = {
   high: { people: 20, fft: 256, foam: 1024, rings: 300, sectors: 420, puffs: 900, drops: 6000, sprayRate: 1.5, msaa: 4, shoreZ: 512, others: 8, scale: 1.5, shadow: 2048 },
 };
 const picture = (tl, url) => tl.loadAsync(url + '.webp').catch(() => tl.loadAsync(url + '.jpg'));   // the .jpg originals are the fallback
-export async function loadAssets(onProgress = () => {}) {
+// the three outfits: which skin and which colours
+export const STYLES = { sunset: ['body', 'gear'], acid: ['body', 'acid'], classic: ['wet', 'classic'] };
+export async function loadAssets(onProgress = () => {}, style = 'sunset') {
   const base = new URL('../assets/', import.meta.url).href, jobs = [], T = {}; let done = 0; const tick = p => { jobs.push(p.then(x => { onProgress(++done / jobs.length); return x; })); };
   const tl = new THREE.TextureLoader(), tex = (n, srgb, flip) => tick(picture(tl, base + n).then(t => { t.flipY = flip; t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.anisotropy = 8; T[n] = t; }));
-  for (const m of ['body', 'gear']) { tex(m + '_color', true, false); tex(m + '_orm', false, false); tex(m + '_normal', false, false); } tex('body_wrinkle', false, false); tex('kite_color', true, false); tex('board_color', true, false); tex('sky', false, true);
+  const [skin, cloth] = STYLES[style] || STYLES.sunset, dress = (s, c) => [[s + '_color', true], [s + '_orm', false], [s + '_normal', false], [c + '_color', true], ...(s === 'wet' ? [['body_wrinkle', false]] : [])]; for (const [n, c] of dress(skin, cloth)) tex(n, c, false);
+  tex('gear_orm', false, false); tex('gear_normal', false, false); tex('hair', false, false); tex('kite_color', true, false); tex('board_color', true, false); tex('sky', false, true);
   let rider, gear, anchors; const gl = new GLTFLoader(); const model = n => import(`../assets/${n}.glb.js`).then(m => { const t = atob(m.default.replace(/\s+/g, '')), b = new Uint8Array(t.length); for (let i = 0; i < t.length; i++) b[i] = t.charCodeAt(i); return gl.parseAsync(b.buffer, ''); });
   tick(model('rider').then(g => rider = g)); tick(model('gear').then(g => gear = g)); tick(fetch(base + 'kite_anchors.json').then(r => r.json()).then(a => anchors = a));
   await Promise.all(jobs); const G = {}; gear.scene.traverse(o => { if (o.isMesh) G[o.name === 'deck' ? 'board' : o.name] = o.geometry; }); T.sky.wrapS = THREE.RepeatWrapping; T.sky.wrapT = THREE.ClampToEdgeWrapping; T.sky.needsUpdate = true;
   // what only the beach needs comes later: the people and all recorded movement. rest() starts it and resolves when it is there
   const A = { T, rider, gear: G, anchors, crowd: null }; let more; A.rest = () => more ||= Promise.all([loadMotion(), ...['ana', 'mara', 'leo', 'tom'].map(n => model(n).then(g => [n, g]))]).then(([, ...p]) => { A.crowd = Object.fromEntries(p); return A.crowd; });
+  // another outfit is fetched when it is first chosen
+  A.wear = async s => { const [a, b] = STYLES[s]; await Promise.all(dress(a, b).filter(([n]) => !T[n]).map(([n, c]) => picture(tl, base + n).then(t => { t.flipY = false; t.colorSpace = c ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.anisotropy = 8; T[n] = t; }))); return [a, b]; };
   return A;
 }
 export class World {
@@ -43,7 +48,7 @@ export class World {
     // light bouncing up off the bright water in front of the rider
     this.fill = new THREE.HemisphereLight(0x8fc4d8, 0x2f7f86, .34); s.add(this.fill);
     this.ocean = new Ocean(r, T.sky, q); s.add(this.ocean.mesh); this.shore = new Shore(T.sky, q); s.add(this.shore.group); this.shore.u.uShadow = this.ocean.u.uShadow; this.shore.u.uShadowM = this.ocean.u.uShadowM; this.shore.near.material.uniforms = this.shore.land.material.uniforms = this.shore.u; this.beach = new Beach(assets, q); s.add(this.beach.group); this.marks = new Marks(); s.add(this.marks.group);
-    this.rider = new RiderModel(assets.rider, gear, T); s.add(this.rider.group); this.kite = new KiteModel(gear, T, assets.anchors); s.add(this.kite.group, this.kite.lines.mesh);
+    this.rider = new RiderModel(assets.rider, gear, T); this.rider.dress(...(STYLES[assets.worn] || STYLES.sunset), T); s.add(this.rider.group); this.kite = new KiteModel(gear, T, assets.anchors); s.add(this.kite.group, this.kite.lines.mesh);
     this.spray = new Spray(T.sky, q, r); s.add(this.spray.group); this.life = new SeaLife(this.spray, q.sprayRate < 1 ? .6 : 1); this.life.stamp = (x, z, r, a) => { const g = this.ocean.toGrid(this.waves, x, z, this.life.t); this.ocean.stamp(g[0], g[1], r, a); }; s.add(this.life.group); this.post = new Post(r, q); this.post.exposure = .80; this.scale = q.scale; this.wake = 0;
   }
   // change the weather: the sky picture is fetched the first time it is needed
@@ -60,10 +65,10 @@ export class World {
   }
   // copy the rider in a riding pose once, for the other people out on the water
   makeOthers(S) {
-    for (let i = 0; i < 40; i++) this.rider.update(S, .05); this.rider.group.updateMatrixWorld(true); const parts = [], o = from(S.pos); o.y = this.rider.board.position.y; const p = new V3();
-    for (const m of this.rider.meshes) { m.skeleton.update(); const g = m.geometry.clone(), a = g.attributes.position; for (let i = 0; i < a.count; i++) { p.fromBufferAttribute(m.geometry.attributes.position, i); m.applyBoneTransform(i, p); m.localToWorld(p); p.sub(o); a.setXYZ(i, p.x, p.y, p.z); } g.deleteAttribute('skinIndex'); g.deleteAttribute('skinWeight'); g.deleteAttribute('normal'); g.computeVertexNormals(); const mt = m.material.clone(); mt.side = THREE.DoubleSide; mt.normalMap = null; parts.push({ geo: g, mat: mt }); }
+    const mine = this.rider.onHead; this.rider.head('helmet'); for (let i = 0; i < 40; i++) this.rider.update(S, .05); this.rider.group.updateMatrixWorld(true); const parts = [], o = from(S.pos); o.y = this.rider.board.position.y; const p = new V3();
+    for (const m of this.rider.meshes) { if (!m.visible) continue; m.skeleton.update(); const g = m.geometry.clone(), a = g.attributes.position; for (let i = 0; i < a.count; i++) { p.fromBufferAttribute(m.geometry.attributes.position, i); m.applyBoneTransform(i, p); m.localToWorld(p); p.sub(o); a.setXYZ(i, p.x, p.y, p.z); } g.deleteAttribute('skinIndex'); g.deleteAttribute('skinWeight'); g.deleteAttribute('normal'); g.computeVertexNormals(); const mt = m.material.clone(); mt.side = THREE.DoubleSide; mt.normalMap = null; if (/hair/.test(m.name)) { mt.color.set(0x7d5a34); mt.alphaTest = 0; mt.alphaToCoverage = false; mt.onBeforeCompile = () => {}; mt.customProgramCacheKey = () => 'far hair'; } parts.push({ geo: g, mat: mt }); }
     { const g = this.rider.board.geometry.clone(); g.applyMatrix4(this.rider.board.matrixWorld); g.translate(-o.x, -o.y, -o.z); const mt = this.rider.board.material.clone(); mt.side = THREE.DoubleSide; parts.push({ geo: g, mat: mt }); }
-    this.others = new Others(this.q.others, parts, this.assets.gear, this.assets.T); this.scene.add(this.others.group); this.rider.reset();
+    this.others = new Others(this.q.others, parts, this.assets.gear, this.assets.T); this.scene.add(this.others.group); this.rider.reset(); this.rider.head(mine);
   }
   // compile every effect before it is needed, hidden things included, so the first big splash does not stall the game
   warm() { const r = this.r; r.setRenderTarget(this.post.main); const p = r.extensions.has('KHR_parallel_shader_compile') ? r.compileAsync(this.scene, this.cam) : (r.compile(this.scene, this.cam), Promise.resolve()); r.setRenderTarget(null); return p; }
@@ -87,6 +92,7 @@ export class World {
   stampAt(S, r, a) { const g = this.ocean.toGrid(this.waves, S.pos.x, S.pos.z, S.t); this.ocean.stamp(g[0], g[1], r, a); }
   // water thrown by the board: a sheet off the edge, plus foam in the wake
   boardWater(S, dt) {
+    { const d = this.rider.dip; if (d && d.w > .6 && S.mode === 'ride' && this.rider.lay > .6) { if (Math.random() < dt * 60) this.spray.burst(this.rider.w['hand_' + (this.rider.fl ? 'r' : 'l')].p.clone().add(this.rider.pel).add(new V3(0, -.06, 0)), new V3(S.vel.x * .55, .9 + .08 * S.speed, S.vel.z * .55), .45, 3, .07, .5, .4); } }
     if (S.mode === 'leap') return; if (S.mode === 'walk') { if (S.gy < -.03 && Math.abs(S.walkV) > .5 && Math.random() < dt * 7) { this.stampAt(S, .45, .5); this.spray.burst(from(S.pos).setY(S.sy), new V3(S.vel.x * .3, 1.1, S.vel.z * .3), .35, 5, .05, .5, .3); } return; } if (S.dry) return;
     if (S.mode === 'swim' || S.mode === 'crash') { if (S.modeT > .15 && Math.random() < dt * 9) this.stampAt(S, .9, .55); return; }
     const b = this.rider.board, touching = S.mode === 'ride' || S.clear < .12;
@@ -105,7 +111,7 @@ export class World {
   frame(S, dt, o = {}) {
     this.beach.waves = this.waves;
     const r = this.r; r.info.reset(); const waves = this.waves, tmp = this.tmp || (this.tmp = {}), waveAt = (x, z) => waves.at(x, z, S.t, tmp).y;
-    this.rider.update(S, dt); this.rider.group.updateMatrixWorld(true); this.kite.update(S, this.rider, dt); this.rig.update(S, this.rider, dt, waveAt, o.view);
+    if (o.wind) this.rider.wind = o.wind / .514; this.rider.update(S, dt); this.rider.group.updateMatrixWorld(true); this.kite.update(S, this.rider, dt); this.rig.update(S, this.rider, dt, waveAt, o.view);
     if (o.shift) { const c = this.cam; c.projectionMatrix.elements[8] -= o.shift; c.projectionMatrixInverse.copy(c.projectionMatrix).invert(); }
     { const e = this.cam.matrixWorld.elements; this.az = Math.atan2(-e[10], -e[8]); }
     const cam = this.cam, pel = this.rider.pel; this.kite.lines.u.uPx.value = 2 * Math.tan(cam.fov * Math.PI / 360) / this.post.h;
