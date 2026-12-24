@@ -5,6 +5,16 @@
 <title>Levante kitesurfing</title>
 <meta name="claude:search" content="A realistic 3D kitesurfing game played in the browser with mouse and keyboard. The mouse is the control bar that flies the kite; keys work the board and the body. Ride off a long beach in Tarifa, send the kite to jump, then roll, grab, take the board off or loop the kite for points. It has free ride, a three-minute big air heat and a short lesson.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="Big air kitesurfing in Tarifa, in a browser tab. Your mouse is the control bar.">
+<meta name="theme-color" content="#14202c">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Levante: big air kitesurfing in your browser">
+<meta property="og:description" content="Your mouse is the control bar. Send the kite, loop it, clear a boat, then flip off the jetty.">
+<meta property="og:image" content="https://dsanmart.github.io/kite-game/assets/share.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="assets/icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
@@ -86,7 +96,10 @@
   <h2>Heat over</h2><p class="big"><b id="rTotal">0</b><span id="rBest"></span></p><ol id="rList"></ol>
   <nav><button id="bAgain">Ride another heat</button><button id="bMenu2">Back to menu</button></nav>
 </section>
+<section id="phone">
+  <div><h1>Levante</h1><p>Big air kitesurfing in Tarifa. The control bar is a mouse, so you need a computer to play.</p><button id="bCopy" type="button">Copy the link</button></div>
+</section>
 <p id="err" role="alert"></p>
-<script type="module" src="src/main.js"></script>
+<script type="module" src="src/boot.js"></script>
 </body>
 </html>

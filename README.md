@@ -5,6 +5,8 @@ Your mouse is the control bar. The rest is wind, timing and nerve.</p>
 
 <p align="center"><img src="docs/media/hero.jpg" alt="A kitesurfer edging hard past the hills of Tarifa, spray flying off the board"></p>
 
+<p align="center"><a href="https://dsanmart.github.io/kite-game/"><b>▶ Play it now</b></a><br><sub>On a computer, with a mouse and keyboard or a gamepad</sub></p>
+
 <p align="center">
 <a href="#run-it">Run it</a> · <a href="#controls">Controls</a> · <a href="#tricks">Tricks</a> · <a href="#the-beach">The beach</a> · <a href="#how-it-works">How it works</a> · <a href="#develop">Develop</a>
 </p>
@@ -81,7 +83,7 @@ Humpbacks blow, show their tails and sometimes breach. Flying fish burst out ahe
 
 ## Run it
 
-There is no build step and nothing to install. Serve the folder and open it:
+The quickest way is [the live version](https://dsanmart.github.io/kite-game/). To run your own copy there is no build step and nothing to install. Serve the folder and open it:
 
 ```bash
 git clone https://github.com/dsanmart/kite-game.git
@@ -152,7 +154,7 @@ node test/play.cjs /tmp free
 node tools/media.cjs jump whale
 ```
 
-Other scenarios: `learn` `heat` `map` `beach` `cue` `camera` `views` `menu` `live` `turns` `jetty` `people` `gear` `ball` `goals` `days` `newtricks` `sealife`. After rebuilding a model, run `node tools/pack-models.mjs`.
+Other scenarios: `learn` `heat` `map` `beach` `cue` `camera` `views` `menu` `live` `turns` `jetty` `people` `gear` `ball` `goals` `days` `newtricks` `sealife` `phone`. After rebuilding a model, run `node tools/pack-models.mjs`.
 
 ## Credits
 
