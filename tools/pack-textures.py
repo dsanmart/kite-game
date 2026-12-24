@@ -3,7 +3,7 @@ Normal and surface maps are stored at half size: up close the difference does no
 import os
 from PIL import Image
 A = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'assets')
-MAPS = [('body_color', 2048, 84), ('body_normal', 1024, 92), ('body_orm', 1024, 84), ('gear_color', 2048, 84), ('gear_normal', 1024, 92), ('gear_orm', 1024, 84), ('kite_color', 2048, 82), ('board_color', 1024, 86), ('sky', 4096, 86), ('sky_light', 4096, 86), ('sky_storm', 4096, 86)]
+MAPS = [('body_color', 2048, 84), ('body_normal', 1024, 92), ('body_orm', 1024, 84), ('body_wrinkle', 1024, 88), ('gear_color', 2048, 84), ('gear_normal', 1024, 92), ('gear_orm', 1024, 84), ('kite_color', 2048, 82), ('board_color', 1024, 86), ('sky', 4096, 86), ('sky_light', 4096, 86), ('sky_storm', 4096, 86)]
 for n, s, q in MAPS:
     im = Image.open(f'{A}/{n}.jpg').convert('RGB'); w, h = im.size
     if w != s: im = im.resize((s, h * s // w), Image.LANCZOS)

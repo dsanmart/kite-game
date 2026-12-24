@@ -13,6 +13,7 @@ const rotV = (a, axis, t) => a.clone().applyAxisAngle(axis, t);
 const FINGERS = ['index', 'middle', 'ring', 'pinky'];
 import { Motion, CLIPS, momentAt, motionReady } from './motion.js';
 import { Moves } from './moves.js';
+import { wetSurface } from './skin.js';
 export class RiderModel {
   constructor(gltf, gear, tex) {
     this.root = gltf.scene; this.rig = null; this.b = {}; this.rest = {}; this.meshes = [];
@@ -35,8 +36,9 @@ export class RiderModel {
       for (const n of FINGERS) { const J = [1, 2, 3].map(k => at(`${n}_0${k}_${s}`)), seg = [[J[1][0] - J[0][0], J[1][1] - J[0][1]], [J[2][0] - J[1][0], J[2][1] - J[1][1]]]; this.fin[n + s] = { j: J[0], l: [Math.hypot(...seg[0]), Math.hypot(...seg[1])], r: [Math.atan2(seg[0][1], seg[0][0]), Math.atan2(seg[1][1], seg[1][0]), Math.atan2(seg[1][1], seg[1][0]) + .12] }; } }
     if (!gear) { this.group = new THREE.Group(); this.group.add(this.root); this.w = {}; for (const n in this.b) this.w[n] = { p: v(), q: new Q4() }; this.pel = v(); this.lookQ = null; this.ph = 0; return; }   // only the skeleton: the people on the beach use the same one
     const orm = m => ({ map: tex[m + '_color'], normalMap: tex[m + '_normal'], aoMap: tex[m + '_orm'], roughnessMap: tex[m + '_orm'], metalnessMap: tex[m + '_orm'], roughness: 1, metalness: 1 });
-    // a wet suit has a thin glossy film of water on it
-    this.mat = { body: new THREE.MeshPhysicalMaterial({ ...orm('body'), clearcoat: .35, clearcoatRoughness: .32 }), gear: new THREE.MeshPhysicalMaterial({ ...orm('gear'), clearcoat: .25, clearcoatRoughness: .35 }) };
+    // a wet suit has a thin glossy film of water on it. wet: 1 just out of the water, 0 dry
+    this.wet = { value: .8 }; const skinned = orm('body'); skinned.metalnessMap = null; skinned.metalness = 0;
+    this.mat = { body: wetSurface(new THREE.MeshPhysicalMaterial({ ...skinned, clearcoat: .42, clearcoatRoughness: .30 }), { wrinkles: tex.body_wrinkle, wet: this.wet, suit: true, beadsPer: 330 }), gear: wetSurface(new THREE.MeshPhysicalMaterial({ ...orm('gear'), clearcoat: .22, clearcoatRoughness: .34 }), { wet: this.wet, beadsPer: 260 }) };
     for (const m of this.meshes) { m.material = /body/.test(m.name) ? this.mat.body : this.mat.gear; m.castShadow = m.receiveShadow = true; m.frustumCulled = false; }
     this.group = new THREE.Group(); this.group.add(this.root);
     this.board = new THREE.Mesh(gear.board, new THREE.MeshPhysicalMaterial({ map: tex.board_color, roughness: .42, metalness: 0, clearcoat: .8, clearcoatRoughness: .15 })); this.board.castShadow = this.board.receiveShadow = true; this.board.frustumCulled = false; this.group.add(this.board);
@@ -157,6 +159,8 @@ export class RiderModel {
     this.hv += ((S.sy - this.hy) * 60 - this.hv * 12) * dt; this.hy += this.hv * dt; return this.sk = ease(this.sk || 0, clamp((S.sy - this.hy) * .8, -.07, .20), 22, dt);
   }
   update(S, dt) {
+    // soaked in the water, sprayed while riding, and on the beach the sun dries you in about a minute and a half
+    if (this.wet) { const w = this.wet, to = S.mode === 'swim' || S.mode === 'crash' && !S.dry ? 1 : S.mode === 'ride' ? .62 + .25 * Math.min(1, S.speed / 12) : S.mode === 'air' ? .55 : .06; w.value += (to - w.value) * (1 - Math.exp(-dt * (to > w.value ? (to === 1 ? 5 : .5) : S.mode === 'air' ? .05 : .026))); }
     const way = S.mode === 'walk' || S.mode === 'leap' || S.gear || S.mode === 'climb' ? 'foot' : S.mode === 'swim' || S.mode === 'crash' ? 'water' : 'kite', first = !this.last; if (this.way !== way && !first) this.handover(way === 'water' ? .22 : .34); this.way = way; if (this.soft) { this.soft.t += dt; if (this.soft.t > this.soft.T) this.soft = null; }
     if (way === 'foot' && motionReady()) this.onFoot(S, dt); else this.onBoard(S, dt); this.soften(); this.remember();
   }

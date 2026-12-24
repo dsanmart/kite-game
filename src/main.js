@@ -8,7 +8,7 @@ import { Hud } from './hud.js';
 import { Sound } from './audio.js';
 import { Tutorial, Tips } from './tutorial.js';
 import { MiniMap, TrickLog } from './map.js';
-import { shoreLine } from './sim/spot.js';
+import { shoreLine, pierAt } from './sim/spot.js';
 import { Replay } from './replay.js';
 import { DAYS } from './days.js';
 import { guess, GpuTimer, verdict } from './quality.js';
@@ -17,7 +17,7 @@ import { Social } from './social.js';
 const $ = id => document.getElementById(id), KEY = 'levante-1';
 const store = { load() { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } }, save(o) { try { localStorage.setItem(KEY, JSON.stringify(o)); } catch { /* private window: play on without saving */ } } };
 const calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
-const saved = store.load(), set = { sens: 1, wind: 30, kite: 9, wave: 1, vol: .8, qual: 'auto', blur: !calm, shake: !calm, level: 'rookie', day: 'levante', ...saved.set }, best = { jump: 0, heat: 0, trick: 0, trickName: '', ...saved.best };
+const saved = store.load(), set = { sens: 1, wind: 30, kite: 9, wave: 1, vol: .8, music: 0, qual: 'auto', blur: !calm, shake: !calm, level: 'rookie', day: 'levante', ...saved.set }, best = { jump: 0, heat: 0, trick: 0, trickName: '', ...saved.best };
 if (saved.set && !saved.v && set.qual === 'medium') set.qual = 'auto';   // before there was an automatic setting
 if (!QUALITY[set.qual]) set.qual = 'auto'; if (!QUALITY[set.auto]) set.auto = guess(); const level = () => set.qual === 'auto' ? set.auto : set.qual; const keep = () => store.save({ set, best, v: 2 });
 const goals = new Goals(best, w => { keep(); hud.pop(`Challenge done: ${w[1]}`, `${goals.count} of ${GOALS.length}`); sound.tone(659, .5, .05); sound.tone(988, .6, .04, .1); });
@@ -28,7 +28,7 @@ const fail = t => { $('err').textContent = t; $('err').classList.add('on'); };
 function show(name) { screen = name; for (const id of ['menu', 'pause', 'result', 'log']) $(id).classList.toggle('on', id === name); document.body.classList.toggle('play', name === 'play'); hud.show(name === 'play'); $('rec').classList.toggle('on', name === 'replay'); if (name !== 'play') $('hint').classList.remove('on'); else if ($('hint').dataset.t) $('hint').classList.add('on'); if (name === 'pause') $('bGo').focus(); if (name === 'log') $('bLog2').focus(); if (name === 'play') { input.calm(); input.over = false; document.activeElement?.blur?.(); } }
 function apply() {
   if (world.dayId !== set.day) world.setDay(set.day).catch(() => { set.day = 'levante'; pickDay(); });
-  input.sens = set.sens; sound.vol = set.vol; sim.configure({ knots: set.wind, kite: set.kite, waves: set.wave, pro: set.level === 'pro', gust: DAYS[set.day].gust }); world.ocean.setWaves(sim.waves, set.wind); world.kite.resize(set.kite); world.post.blur = set.blur ? 1 : 0; world.rig.shakeOn = set.shake;
+  input.sens = set.sens; sound.vol = set.vol; sound.music = set.music; sim.configure({ knots: set.wind, kite: set.kite, waves: set.wave, pro: set.level === 'pro', gust: DAYS[set.day].gust }); world.ocean.setWaves(sim.waves, set.wind); world.kite.resize(set.kite); world.post.blur = set.blur ? 1 : 0; world.rig.shakeOn = set.shake;
 }
 const buoys = target => world.setBuoys([{ ...map.start, color: 0xea5a2d }, ...(target ? [{ ...target, color: 0xf6b73c, size: 1.7 }] : [])]);
 function begin(mode) {
@@ -49,9 +49,7 @@ function endReplay() { replay.clip = null; world.rig.reset(); world.rider.reset(
 function events(list) {
   for (const e of list) {
     world.event(e, S);
-    if (e.type === 'takeoff' && e.pop > 1.4) sound.hit(.18, 0); if (e.type === 'passed') sound.hit(.14, 0);
-    if (e.type === 'land') sound.hit(Math.min(1, .15 + e.impact / 10));
-    if (e.type === 'crash') sound.hit(1); if (e.type === 'splash') sound.hit(Math.min(1, .35 + e.drop * .14)); if (e.type === 'hop' || e.type === 'hopland') sound.hit(.10, 0);
+    noise(e);
     if (screen !== 'play') continue;
     if (e.type === 'land' || (e.type === 'crash' && e.jump)) {
       const r = judge(e, g.names), up = e.t - e.air; goals.jump(r); if (e.air > 1.2) replay.mark(up, e.t); if (!r.crash && r.height > 7) world.beach.applaud(S.t);
@@ -68,6 +66,15 @@ function events(list) {
     else if (e.type === 'kitedown') hud.pop('Kite in the water', set.level === 'pro' ? 'Hold the bar hard over to relaunch' : 'It will relaunch in a moment', 'bad');
   }
 }
+// what each event sounds like
+function noise(e) {
+  const t = e.type, ground = S.dry ? S.deck ? 'wood' : 'sand' : 'water';
+  if (t === 'takeoff' && e.pop > 1) sound.pop(Math.min(1, (e.pop - .6) / 3)); else if (t === 'land') sound.touchdown(Math.min(1, .12 + e.impact / 11)); else if (t === 'splash') sound.plunge(Math.min(1, .3 + e.drop * .12));
+  else if (t === 'crash') { if (S.dry) { sound.thump(90, 45, .22, .5); sound.foot(ground, 1); } else sound.plunge(1); } else if (t === 'loop') sound.swoop(S.kp); else if (t === 'passed') sound.click(); else if (t === 'hop') sound.foot(ground, .8); else if (t === 'hopland') sound.foot(ground, 1); else if (t === 'boing') sound.boing(Math.min(1, e.up / 9));
+  else if (t === 'gear') { sound.click(); sound.thump(120, 60, .16, .25); } else if (t === 'kitedown') sound.hit(.6, 1, S.kp); else if (t === 'waterstart') sound.pop(.25); else if (t === 'wade' || t === 'sink') sound.hit(.25, 0);
+}
+// where the shore, the bar and the breakers are, for the sound
+function around() { const x = S.pos.x, z = S.pos.z, line = shoreLine(z) - x, bz = pierAt(z) + 13; return { shore: line, storm: set.day === 'storm', bar: { x: shoreLine(bz) + 36, y: 3, z: bz }, surf: .5 + .5 * Math.sin(12 * .19 + S.t * .75 + Math.sin(z * .035) * 2.2 + 1) }; }
 // tricks on your own two feet, off the sand or off the jetty
 function leapt(e) {
   const r = judgeLeap(e, g.names); if (social.from) goals.leap(e, r, social.from); if (!r.counts) return; if (g.mode === 'heat') r.score = 0; if (e.water || r.score > 400) world.beach.applaud(S.t); if (e.air > .9) replay.mark(e.t - e.air, e.t); log.add(r, S, map.start, e.t); g.score += r.score; g.names.push(r.name); if (g.names.length > 6) g.names.shift();
@@ -101,12 +108,12 @@ function tick(now) {
 function step(dt) {
   if (screen === 'log') return;
   if (screen === 'replay') {
-    const r = replay.step(dt); if (!r) return endReplay(); S = r.S; const c = replay.clip, f = (c.t - c.from) / (c.to - c.from), v = f < .30 ? 'chase' : f < .66 ? 'drone' : 'beach'; for (const e of r.ev) { world.event(e, S); if (e.type === 'land') sound.hit(.6); }
-    world.frame(S, r.dt, { view: v, wind: set.wind * .514 }); sound.update(S, set.wind, true); return;
+    const r = replay.step(dt); if (!r) return endReplay(); S = r.S; const c = replay.clip, f = (c.t - c.from) / (c.to - c.from), v = f < .30 ? 'chase' : f < .66 ? 'drone' : 'beach'; for (const e of r.ev) { world.event(e, S); noise(e); }
+    world.frame(S, r.dt, { view: v, wind: set.wind * .514 }); sound.update(S, set.wind, true, world.cam.matrixWorld.elements, around()); return;
   }
   const playing = screen === 'play', inp = playing ? input.read(dt) : pilot(dt); sim.step(dt, inp); S = snap(sim); const ev = sim.drain(); events(ev);
   let v = view; if (!playing) { viewT += dt; v = ['chase', 'drone', 'beach'][Math.floor(viewT / 9) % 3]; } else { replay.push(S, ev); social.world = world; social.frame(S, sim, world.beach, dt); }
-  world.frame(S, dt, { view: v, wind: set.wind * .514, shift: screen === 'menu' && innerWidth > 800 ? .36 : 0 }); sound.update(S, set.wind, playing);
+  world.frame(S, dt, { view: v, wind: set.wind * .514, shift: screen === 'menu' && innerWidth > 800 ? .36 : 0 }); sound.update(S, set.wind, playing, world.cam.matrixWorld.elements, around());
   if (playing) { g.help = set.level !== 'pro'; hud.frame(S, g); document.body.classList.toggle('free', !!S.gear); tut?.frame(S, inp, dt); if (!input.over) { path.push(sim.park); if (path.length > 45) path.shift(); } map.frame(S, { az: world.az, wind: set.wind * sim.wind.factor(S.pos.x, S.pos.z, S.t), others: world.others?.k, gear: S.gear, marks: log.all.filter(r => !r.crash && r.where === map.start) }, dt); if (g.help && g.mode === 'free') tips?.frame(S, map, dt); if (g.timer != null) { g.timer = Math.max(0, g.timer - dt); if (g.timer <= 10 && Math.ceil(g.timer) !== g.beep) { g.beep = Math.ceil(g.timer); if (g.beep) sound.tone(440, .15, .05); } if (!g.timer && (S.mode !== 'air' || (g.over += dt) > 9)) heatOver(); } }
 }
 // keep it smooth: drop or raise the drawing resolution to hold about 60 frames a second
@@ -124,7 +131,7 @@ function auto(dt) {
 let assets;
 function build() {
   const old = $('c'); if (world) { const n = old.cloneNode(); old.replaceWith(n); world.r.dispose(); }
-  world = new World($('c'), assets, level()); gpu = new GpuTimer(world.r.getContext()); easy = 0; judge0 = null;   world.life.sound = (what, p) => { if (screen !== 'play' || !S) return; const k = Math.min(1, 45 / Math.max(20, Math.hypot(p.x - S.pos.x, p.z - S.pos.z))); if (what === 'blow') sound.blow(k * .8); else sound.hit(.5 * k); };
+  world = new World($('c'), assets, level()); gpu = new GpuTimer(world.r.getContext()); easy = 0; judge0 = null;   world.life.sound = (what, p) => { if (screen !== 'play' || !S) return; if (what === 'blow') sound.blow(1, p); else sound.hit(1, 1, p); };
   world.waves = sim.waves; { const d = devicePixelRatio || 1, k = world.q.scale; res = level() === 'low' ? 1 : Math.max(1, Math.min(d, 1.35) / Math.min(d, k)); }   // sharp from the start on dense screens; perf() takes it from there
   S = snap(sim); size(); world.makeOthers(ridePose()); apply();
   world.warm();
@@ -133,7 +140,7 @@ function build() {
 function ridePose() { const s = new Sim({ knots: 28 }), i = emptyInput(); for (let k = 0; k < 600; k++) s.step(1 / 60, i); let q = snap(s); for (let k = 0; k < 900 && !(s.mode === 'ride' && s.modeT > .5 && s.up.y < .85); k++) { s.step(1 / 60, i); q = snap(s); } return q; }
 
 // menus and settings
-const fmt = { sSens: v => (+v).toFixed(1), sWind: v => v + ' kn', sKite: v => v + ' m²', sWave: v => (+v).toFixed(1), sVol: v => Math.round(v * 100) + '%' }, bind = { sSens: 'sens', sWind: 'wind', sKite: 'kite', sWave: 'wave', sVol: 'vol' };
+const fmt = { sSens: v => (+v).toFixed(1), sWind: v => v + ' kn', sKite: v => v + ' m²', sWave: v => (+v).toFixed(1), sVol: v => Math.round(v * 100) + '%', sMusic: v => +v ? Math.round(v * 100) + '%' : 'Off' }, bind = { sSens: 'sens', sWind: 'wind', sKite: 'kite', sWave: 'wave', sVol: 'vol', sMusic: 'music' };
 for (const [id, k] of Object.entries(bind)) { const e = $(id), o = e.nextElementSibling, up = () => { set[k] = +e.value; o.textContent = fmt[id](e.value); }; e.value = set[k]; up(); e.addEventListener('input', () => { up(); keep(); if (world) apply(); }); }
 for (const [id, k] of [['sBlur', 'blur'], ['sShake', 'shake']]) { $(id).checked = set[k]; $(id).addEventListener('change', e => { set[k] = e.target.checked; keep(); apply(); }); }
 $('sQual').value = set.qual; const sayQ = () => { $('sQual').nextElementSibling.textContent = set.qual === 'auto' ? level()[0].toUpperCase() + level().slice(1) : ''; }; sayQ(); $('sQual').addEventListener('change', e => { set.qual = e.target.value; judged = false; keep(); build(); sayQ(); step(.016); });
@@ -148,6 +155,6 @@ document.addEventListener('visibilitychange', () => { if (document.hidden && scr
 
 (async () => {
   try { const t = document.createElement('canvas').getContext('webgl2'); if (!t) return fail('This game needs WebGL 2. Try a current version of Chrome, Edge, Firefox or Safari with hardware acceleration switched on.'); t.getExtension('WEBGL_lose_context')?.loseContext(); } catch { /* let the real renderer report it */ }
-  try { assets = await loadAssets(p => { $('bar0').style.width = Math.round(p * 100) + '%'; }); sim = new Sim({ knots: set.wind, kite: set.kite, waves: set.wave }); build(); labels(); await world.warm(); document.body.classList.add('ready'); window.__game = { get S() { return S; }, get g() { return g; }, get screen() { return screen; }, get world() { return world; }, get sim() { return sim; }, step, input, begin, replay, get tut() { return tut; }, map, log, social, goals, get res() { return res; }, auto: { get level() { return level(); }, verdict } }; requestAnimationFrame(t => { last = t; tick(t); }); assets.rest().then(c => world.addPeople(c)).then(() => document.body.classList.add('full')).catch(e => console.warn('No people on the beach: ' + e.message)); }
+  try { assets = await loadAssets(p => { $('bar0').style.width = Math.round(p * 100) + '%'; }); sim = new Sim({ knots: set.wind, kite: set.kite, waves: set.wave }); build(); labels(); await world.warm(); document.body.classList.add('ready'); window.__game = { get S() { return S; }, get g() { return g; }, get screen() { return screen; }, get world() { return world; }, get sim() { return sim; }, step, input, begin, replay, get tut() { return tut; }, map, log, social, goals, sound, get res() { return res; }, auto: { get level() { return level(); }, verdict } }; requestAnimationFrame(t => { last = t; tick(t); }); assets.rest().then(c => world.addPeople(c)).then(() => document.body.classList.add('full')).catch(e => console.warn('No people on the beach: ' + e.message)); }
   catch (e) { console.error(e); fail('The game could not start: ' + (e?.message || e)); }
 })();

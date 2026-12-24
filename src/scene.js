@@ -25,7 +25,7 @@ const picture = (tl, url) => tl.loadAsync(url + '.webp').catch(() => tl.loadAsyn
 export async function loadAssets(onProgress = () => {}) {
   const base = new URL('../assets/', import.meta.url).href, jobs = [], T = {}; let done = 0; const tick = p => { jobs.push(p.then(x => { onProgress(++done / jobs.length); return x; })); };
   const tl = new THREE.TextureLoader(), tex = (n, srgb, flip) => tick(picture(tl, base + n).then(t => { t.flipY = flip; t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.anisotropy = 8; T[n] = t; }));
-  for (const m of ['body', 'gear']) { tex(m + '_color', true, false); tex(m + '_orm', false, false); tex(m + '_normal', false, false); } tex('kite_color', true, false); tex('board_color', true, false); tex('sky', false, true);
+  for (const m of ['body', 'gear']) { tex(m + '_color', true, false); tex(m + '_orm', false, false); tex(m + '_normal', false, false); } tex('body_wrinkle', false, false); tex('kite_color', true, false); tex('board_color', true, false); tex('sky', false, true);
   let rider, gear, anchors; const gl = new GLTFLoader(); const model = n => import(`../assets/${n}.glb.js`).then(m => { const t = atob(m.default.replace(/\s+/g, '')), b = new Uint8Array(t.length); for (let i = 0; i < t.length; i++) b[i] = t.charCodeAt(i); return gl.parseAsync(b.buffer, ''); });
   tick(model('rider').then(g => rider = g)); tick(model('gear').then(g => gear = g)); tick(fetch(base + 'kite_anchors.json').then(r => r.json()).then(a => anchors = a));
   await Promise.all(jobs); const G = {}; gear.scene.traverse(o => { if (o.isMesh) G[o.name === 'deck' ? 'board' : o.name] = o.geometry; }); T.sky.wrapS = THREE.RepeatWrapping; T.sky.wrapT = THREE.ClampToEdgeWrapping; T.sky.needsUpdate = true;

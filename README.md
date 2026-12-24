@@ -127,6 +127,8 @@ Every jump is named and scored from what your body and the kite really did.
 - **You ride the water you see.** The same waves move the board and the picture. The sandbar really does flatten the sea behind it.
 - **People move like people.** Walking, flips, dancing and high fives are real motion capture, blended live, with feet that stay planted.
 - **Kite moves are animated in Blender** as key poses for each phase of a trick. Hands stay on the bar and feet in the straps while the physics decides the rest.
+- **The rider gets wet.** The suit shines and beads when you come out of the sea, then dries on the beach. Folds appear where a joint bends.
+- **Every sound is made in code.** Wind, lines, board, steps, thunder and the radio at the bar all have a place, so you hear where the kite is. There is optional music that grows with your jumps. Turn it up in the settings.
 - **Models, textures and skies are made by scripts in this repository.** The body starts from the MakeHuman base mesh.
 
 ## Develop
@@ -154,7 +156,7 @@ node test/play.cjs /tmp free
 node tools/media.cjs jump whale
 ```
 
-Other scenarios: `learn` `heat` `map` `beach` `cue` `camera` `views` `menu` `live` `turns` `jetty` `people` `gear` `ball` `goals` `days` `newtricks` `sealife` `phone` `quality`. After rebuilding a model or a texture, run `node tools/pack-models.mjs` and `python tools/pack-textures.py`.
+Other scenarios: `learn` `heat` `map` `beach` `cue` `camera` `views` `menu` `live` `turns` `jetty` `people` `gear` `ball` `goals` `days` `newtricks` `sealife` `phone` `quality` `sound`. `node test/sound.cjs /tmp/sound` records each kind of sound and measures it. After rebuilding a model or a texture, run `node tools/pack-models.mjs` and `python tools/pack-textures.py`.
 
 ## Credits
 
