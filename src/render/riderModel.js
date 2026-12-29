@@ -15,6 +15,13 @@ import { Motion, CLIPS, momentAt, motionReady } from './motion.js';
 import { Moves } from './moves.js';
 import { wetSurface } from './skin.js';
 import { Breeze, hairMaterial, flutter } from './hair.js';
+import { moveFace } from './light.js';
+// where the working muscles sit on the resting body, as a point and a radius
+function muscles(R) {
+  const P = [], at = (a, b, t, dx, dy, dz, r) => { const p = R[a].p.clone().lerp(R[b].p, t); P.push(new THREE.Vector4(p.x + dx, p.y + dy, p.z + dz, r)); };
+  for (const s of ['l', 'r']) { const g = s === 'l' ? 1 : -1; at('upperarm_' + s, 'lowerarm_' + s, .56, 0, .010, .034, .056); at('upperarm_' + s, 'lowerarm_' + s, .52, g * .008, 0, -.036, .060); at('lowerarm_' + s, 'hand_' + s, .24, g * .020, .010, 0, .052); at('calf_' + s, 'foot_' + s, .27, 0, 0, -.045, .070); at('thigh_' + s, 'calf_' + s, .74, 0, 0, .046, .070); }
+  return { n: P.length, u: { uBulge: { value: P }, uFlex: { value: new Array(P.length).fill(0) } } };
+}
 export class RiderModel {
   constructor(gltf, gear, tex) {
     this.root = gltf.scene; this.rig = null; this.b = {}; this.rest = {}; this.meshes = [];
@@ -40,16 +47,23 @@ export class RiderModel {
     // water makes everything shine. wet: 1 just out of the water, 0 dry
     this.wet = { value: .8 }; this.breeze = new Breeze(); this.wind = 30; const skinned = orm('body'); skinned.metalnessMap = null; skinned.metalness = 0; this.wrinkle = { value: tex.body_wrinkle || new THREE.DataTexture(new Uint8Array([128, 128, 255, 255]), 1, 1) }; this.wrinkle.value.needsUpdate = true;
     const fabric = () => wetSurface(new THREE.MeshPhysicalMaterial({ ...orm('gear'), clearcoat: .22, clearcoatRoughness: .34 }), { wet: this.wet, beadsPer: 260 });
-    this.mat = { body: wetSurface(new THREE.MeshPhysicalMaterial({ ...skinned, clearcoat: .42, clearcoatRoughness: .30 }), { wrinkles: this.wrinkle, wet: this.wet, suit: true, beadsPer: 330, under: this.under = { value: 1 } }), gear: fabric(), shorts: flutter(fabric(), this.breeze), hair: hairMaterial(tex.hair, this.breeze, this.wet) };
-    for (const m of this.meshes) { m.material = this.mat[/body/.test(m.name) ? 'body' : /hair/.test(m.name) ? 'hair' : /shorts/.test(m.name) ? 'shorts' : 'gear']; m.castShadow = m.receiveShadow = true; m.frustumCulled = false; } this.head('hair');
+    this.mat = { body: wetSurface(new THREE.MeshPhysicalMaterial({ ...skinned, clearcoat: .42, clearcoatRoughness: .30 }), { wrinkles: this.wrinkle, wet: this.wet, suit: true, beadsPer: 330, under: this.under = { value: 1 }, face: this.faceU = { value: new THREE.Vector4() }, flex: this.muscle = muscles(this.rest) }), gear: fabric(), shorts: flutter(fabric(), this.breeze), hair: hairMaterial(tex.hair, this.breeze, this.wet), hairface: hairMaterial(tex.hair, this.breeze, this.wet, this.faceU), eyes: new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: .28, clearcoat: 1, clearcoatRoughness: .04 }) }; this.mat.eyes.onBeforeCompile = s => moveFace(s, this.faceU); this.mat.eyes.customProgramCacheKey = () => 'eyes';
+    for (const m of this.meshes) { m.material = this.mat[/body/.test(m.name) ? 'body' : /eyes|hairface/.test(m.name) ? m.name : /hair/.test(m.name) ? 'hair' : /shorts/.test(m.name) ? 'shorts' : 'gear']; m.castShadow = m.receiveShadow = true; m.frustumCulled = false; if (/^hair/.test(m.name)) m.receiveShadow = false; } this.head('hair');   // locks shading each other through a shadow map looks blocky; the hair light does it by itself
     this.group = new THREE.Group(); this.group.add(this.root);
     this.board = new THREE.Mesh(gear.board, new THREE.MeshPhysicalMaterial({ map: tex.board_color, roughness: .42, metalness: 0, clearcoat: .8, clearcoatRoughness: .15 })); this.board.castShadow = this.board.receiveShadow = true; this.board.frustumCulled = false; this.group.add(this.board);
     this.bar = new THREE.Mesh(gear.bar, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .7 })); this.bar.castShadow = true; this.bar.frustumCulled = false; this.group.add(this.bar);
     this.w = {}; for (const n in this.b) this.w[n] = { p: v(), q: new Q4() };
     this.hook = v(); this.barC = v(); this.barX = v(1, 0, 0); this.pel = v(); this.chest = v(); this.headP = v(); this.reset();
   }
+  // the face and the muscles answer to what is happening
+  live(S, dt) {
+    const f = this.faceU.value, t = S.t, air = S.mode === 'air', act = S.act?.clip || '', big = air ? sm(2.5, 9, S.clear) : 0, pull = S.gear ? 0 : sm(900, 2800, S.tension), cheer = S.cheer && S.cheerT > 0 ? 1 : 0; if (S.mode !== this.fMode) { this.fT = 0; this.fMode = S.mode; } this.fT = (this.fT || 0) + dt;
+    const effort = Math.max(S.load || 0, S.mode === 'ride' ? .9 * (S.absorb || 0) : 0, .55 * pull, S.mode === 'climb' ? .5 : 0, air ? .7 * sm(.55, .15, S.tta) : 0) * (1 - cheer), wow = air ? big * sm(0, .35, this.fT) * sm(3.2, 1.3, this.fT) * .8 : S.mode === 'crash' ? 1 : 0, grin = Math.max(cheer, S.shaka > .05 ? .8 : 0, S.drag > .3 ? .55 : 0, /happy|cheer|dance|salsa|five|laugh/.test(act) ? .9 : 0, air ? .5 * big * sm(1.2, 2.4, this.fT) * (S.grab ? 1.4 : 1) : 0, .16 + .10 * Math.sin(t * .31)) * (1 - .8 * effort);
+    f.x = ease(f.x, clamp(grin, 0, 1), 5, dt); f.y = ease(f.y, clamp(effort, 0, 1), 8, dt); f.z = ease(f.z, clamp(wow, 0, 1) * (1 - .5 * effort), 7, dt); const bl = (t * .27 + .13 * Math.sin(t * .9)) % 1; f.w = bl < .035 ? Math.sin(bl / .035 * Math.PI) : 0;
+    const u = this.muscle.u.uFlex.value; ['l', 'r'].forEach((s, i) => { const d = (a, b) => this.w[a + s].p.distanceTo(this.w[b + s].p), bend = clamp((1 - d('upperarm_', 'hand_') / (this.len.upper + this.len.fore)) * 2.6, 0, 1), knee = clamp((1 - d('thigh_', 'foot_') / (this.len.thigh + this.len.calf)) * 2.4, 0, 1), k = i * 5, w = .45 + .55 * pull, aim = [.0095 * bend * w, .0045 * (1 - bend) * w, .0040 * (.35 + .65 * pull), .0050 * Math.max(knee * .7, S.load || 0), .0075 * knee]; for (let j = 0; j < 5; j++) u[k + j] = ease(u[k + j], aim[j], 9, dt); });
+  }
   // what is on the head: loose hair, a cap or a helmet. The hair underneath shows where it would
-  head(what) { this.onHead = what; const show = { hair: ['hairnape', 'hairlow', 'hairtop'], cap: ['hairnape', 'hairlow', 'cap'], helmet: ['hairnape', 'helmet'] }[what]; for (const m of this.meshes) if (/hair|cap|helmet/.test(m.name)) m.visible = show.includes(m.name); }
+  head(what) { this.onHead = what; const show = { hair: ['hairnape', 'hairlow', 'hairtop'], cap: ['hairnape', 'hairlow', 'cap'], helmet: ['hairnape', 'helmet'] }[what]; for (const m of this.meshes) if (/hair|cap|helmet/.test(m.name) && m.name !== 'hairface') m.visible = show.includes(m.name); }
   // skin: 'body' in shorts, 'wet' in a wetsuit. cloth: which colours. T: loaded textures
   dress(skin, cloth, T) {
     const b = this.mat.body; b.map = T[skin + '_color']; b.normalMap = T[skin + '_normal']; b.aoMap = b.roughnessMap = T[skin + '_orm']; if (T.body_wrinkle) this.wrinkle.value = T.body_wrinkle; for (const m of [this.mat.gear, this.mat.shorts]) m.map = T[cloth + '_color'];
@@ -176,7 +190,7 @@ export class RiderModel {
     // soaked in the water, sprayed while riding, and on the beach the sun dries you in about a minute and a half
     if (this.wet) { const w = this.wet, to = S.mode === 'swim' || S.mode === 'crash' && !S.dry ? 1 : S.mode === 'ride' ? .62 + .25 * Math.min(1, S.speed / 12) : S.mode === 'air' ? .55 : .06; w.value += (to - w.value) * (1 - Math.exp(-dt * (to > w.value ? (to === 1 ? 5 : .5) : S.mode === 'air' ? .05 : .026))); }
     const way = S.mode === 'walk' || S.mode === 'leap' || S.gear || S.mode === 'climb' ? 'foot' : S.mode === 'swim' || S.mode === 'crash' ? 'water' : 'kite', first = !this.last; if (this.way !== way && !first) this.handover(way === 'water' ? .22 : .34); this.way = way; if (this.soft) { this.soft.t += dt; if (this.soft.t > this.soft.T) this.soft = null; }
-    if (way === 'foot' && motionReady()) this.onFoot(S, dt); else this.onBoard(S, dt); this.soften(); this.remember(); if (this.breeze) this.breeze.update(S, dt, this.wind, this.w.head.p.clone().add(this.pel), this.pel, v(0, 1, 0).applyQuaternion(this.w.head.q.clone().multiply(M4Q.copy(this.rest.head.q).invert())));
+    if (way === 'foot' && motionReady()) this.onFoot(S, dt); else this.onBoard(S, dt); this.soften(); this.remember(); if (this.faceU) this.live(S, dt); if (this.breeze) this.breeze.update(S, dt, this.wind, this.w.head.p.clone().add(this.pel), this.pel, v(0, 1, 0).applyQuaternion(this.w.head.q.clone().multiply(M4Q.copy(this.rest.head.q).invert())));
   }
   onBoard(S, dt) {
     dt = Math.min(dt, .05); const inAir = S.mode === 'air', crash = S.mode === 'crash', swim = S.mode === 'swim', leap = S.mode === 'leap', walk = S.mode === 'walk' || leap, ride = S.mode === 'ride', n = from(S.kn), t = S.t;

@@ -5,37 +5,46 @@ from PIL import Image, ImageDraw, ImageFont
 from tex import noise, fbm, smooth, band
 nu = lambda a: np.array(a, float) / (np.linalg.norm(a) + 1e-9)
 
-# ---------- hair: about 430 flat locks that start on the scalp and are swept back, longer at the neck
-def locks(head, scalp, normals, line, top, n=430, seed=5):
-    """head: cloth.Body of the head. scalp: points to grow from. line(P): height above the hairline. Returns verts, faces, uv, uv1, and which lock each face belongs to"""
-    rng = np.random.default_rng(seed); keep = []; order = rng.permutation(len(scalp)); gap = .0080
-    for i in order:
-        if line(scalp[i][None])[0] > .002 and all(np.linalg.norm(scalp[i] - scalp[j]) > gap for j in keep): keep.append(i)
-        if len(keep) >= n: break
-    vs, fs, uv, uv1, low = [], [], [], [], []; SEG = 9
+# ---------- hair: about 1000 narrow locks that start on the scalp and are swept back, longer at the neck
+def locks(head, scalp, normals, line, top, n=980, loose=90, seed=5, long=1.):
+    """head: cloth.Body of the head. scalp: points to grow from. line(P): height above the hairline. Returns verts, faces, uv, uv1, which lock each face belongs to, and the strand direction at every vertex"""
+    tan = []; rng = np.random.default_rng(seed); order = rng.permutation(len(scalp)); ok = [i for i in order if line(scalp[i][None])[0] > .0015]; keep = [ok[k % len(ok)] for k in range(n + loose)]
+    vs, fs, uv, uv1, own = [], [], [], [], []; SEG = 7
+    # neighbouring locks share a direction, so the hair falls in clumps instead of like a brush
+    cl = scalp[rng.choice(ok, 95)]; cd = rng.normal(size=(95, 3)) * [.34, .16, .16]; cll = rng.uniform(.78, 1.16, 95); cp_ = rng.uniform(0, 6.3, 95)
     for q, i in enumerate(keep):
-        p, nn = scalp[i].copy(), normals[i]; h = np.clip((p[2] - (top - .12)) / .12, 0, 1); front = np.clip(-(p[1] + .02) / .08, -1, 1); side = p[0] / .075
-        L = (.105 + .055 * h + .035 * smooth(.2, -.6, front)) * rng.uniform(.78, 1.18); L *= 1 - .22 * smooth(.35, 1., front) * (1 - h)
-        flow = np.array([side * .75 + rng.normal() * .22, .95 + rng.normal() * .15, -.28 - .65 * (1 - h)]); flow -= nn * (flow @ nn); d = nu(flow / np.linalg.norm(flow) + nn * (.26 * h + .16) * rng.uniform(.5, 1.3)); w0 = rng.uniform(.0095, .0185); ph, wv = rng.uniform(0, 6.3), rng.uniform(.0020, .0075); lift = .004 + .010 * rng.random() + .010 * h; col = rng.integers(0, 4); b0 = len(vs); st = L / SEG; tw = rng.normal() * .35
-        c = p + nn * .003
+        fly = q >= n; nn = normals[i]; p = scalp[i] + np.cross(nn, rng.normal(size=3)) * .0045 * rng.random(); g_ = np.argmin(((cl - p) ** 2).sum(1)); h = np.clip((p[2] - (top - .12)) / .12, 0, 1); front = np.clip(-(p[1] + .02) / .08, -1, 1); side = p[0] / .075
+        L = (.108 + .055 * h + .040 * smooth(.2, -.6, front)) * cll[g_] * rng.uniform(.80, 1.12) * (rng.uniform(.7, 1.15) if fly else 1); L *= (1 - .20 * smooth(.35, 1., front) * (1 - h)) * long
+        flow = np.array([side * .75, .95, -.28 - .65 * (1 - h)]) + cd[g_] + rng.normal(size=3) * .07; flow -= nn * (flow @ nn); d = nu(flow / np.linalg.norm(flow) + nn * (.24 * h + .15 + .25 * fly) * rng.uniform(.5, 1.3)); w0 = .0011 if fly else rng.uniform(.0030, .0078); ph, wv = cp_[g_] + rng.normal() * .35, rng.uniform(.0030, .0070); lift = .003 + .013 * rng.random() ** 1.5 + .010 * h + .008 * fly; a0 = rng.uniform(0, .55); a1 = a0 + (.05 if fly else rng.uniform(.28, .45)); col = rng.integers(0, 4); b0 = len(vs); st = L / SEG; tw = rng.normal() * .5; c = p + nn * .002; path = []
         for k in range(SEG + 1):
             u = k / SEG; dd, _ = head.dist(c[None], 8); g = head.N[head.t.query(c)[1]]; want = lift * smooth(0, .3, u) + .002
             if dd[0] < want: c = c + g * (want - dd[0])
-            side_ = nu(np.cross(d, g)); side_ = nu(side_ * np.cos(tw * u) + g * np.sin(tw * u)); wob = side_ * wv * np.sin(ph + u * 7.5) * u * 2; w = w0 * (1 - .60 * u ** 1.6); m = c + wob
-            for s in (-1, 0, 1): vs.append(m + side_ * s * w + g * (.0022 * (1 - s * s))); uv.append(((col + .5 + s * .47) / 4, u * .995)); uv1.append((L * u ** 1.6, q / len(keep)))
-            d = nu(d + np.array([0, .10, -.30 - .5 * u]) * (.55 + .25 * h) + rng.normal(size=3) * .05); d = nu(d - g * min(0, d @ g) * .9); c = c + d * st
-        for k in range(SEG):
-            for s in (0, 1): a = b0 + k * 3 + s; fs.append((a, a + 1, a + 4, a + 3)); low.append(q)
-    return np.array(vs), fs, np.array(uv), np.array(uv1), np.array(low)
+            sd = nu(np.cross(d, g)); sd = nu(sd * np.cos(tw * u) + g * np.sin(tw * u)); path.append((c + sd * wv * np.sin(ph + u * 8.5) * u * 1.6, sd))
+            d = nu(d + np.array([0, .10, -.30 - .5 * u]) * (.55 + .25 * h) + rng.normal(size=3) * .035); d = nu(d - g * min(0, d @ g) * .9); c = c + d * st
+        mid = np.array([a for a, _ in path]); sds = np.array([b for _, b in path])
+        for _ in range(2): mid[1:-1] = (mid[:-2] + 2 * mid[1:-1] + mid[2:]) / 4; sds[1:-1] = sds[:-2] + 2 * sds[1:-1] + sds[2:]; sds /= np.linalg.norm(sds, axis=1, keepdims=True) + 1e-9
+        for k in range(SEG + 1):                                                    # smoothed: hair has no corners
+            u = k / SEG; w = w0 * (1 - .55 * u ** 1.8)
+            for s in (0, 1): vs.append(mid[k] + sds[k] * (s * 2 - 1) * w); uv.append(((col + a0 + (a1 - a0) * s) / 4, u * .995)); uv1.append((L * u ** 1.6 * (1.25 if fly else 1), q / len(keep)))
+        g_ = np.gradient(mid, axis=0); g_ /= np.linalg.norm(g_, axis=1, keepdims=True) + 1e-9; tan += [t for t in g_ for _ in (0, 1)]
+        for k in range(SEG): a = b0 + k * 2; fs.append((a, a + 1, a + 3, a + 2)); own.append(q)
+    return np.array(vs), fs, np.array(uv), np.array(uv1), np.array(own), np.array(tan)
 
-def strands(size=512):
+def whiskers(points, normals, length, width, down, seed=4):
+    """short single hairs: eyebrows and beard. down(P, N): the way they lie"""
+    rng = np.random.default_rng(seed); vs, fs, root, tan = [], [], [], []
+    for i, (p, n) in enumerate(zip(points, normals)):
+        d = down(p, n); d = d - n * (d @ n); d = nu(nu(d) + n * rng.uniform(.25, .75) + rng.normal(size=3) * .16); L = length * rng.uniform(.6, 1.25); sd = nu(np.cross(d, n)) * width / 2; b = len(vs); q = nu(d + np.array([0, 0, -.35])); vs += [p - sd, p + sd, p + d * L * .55 + sd * .7, p + d * L * .55 - sd * .7, p + d * L * .55 + q * L * .45]; fs += [(b, b + 1, b + 2, b + 3), (b + 3, b + 2, b + 4)]; root += [i] * 5; tan += [d] * 5
+    return np.array(vs), fs, np.array(root), np.array(tan)
+
+def strands(size=1024):
     """red: how solid, green: light and dark strands, blue: a smooth value to vary the colour. Four different locks side by side; v runs from root to tip"""
     rng = np.random.default_rng(9); W = size; R = np.zeros((size, W)); G = np.zeros((size, W)) + .5; B = np.zeros((size, W)); v = np.linspace(0, 1, size); c = W // 4
     for l in range(4):
         x = np.arange(c) / c
-        for s in range(78):
-            r = rng.random(); x0 = .5 + (r - .5) * .92; end = 1 - .52 * abs(r - .5) * 2 * rng.random() - .16 * rng.random(); ph, am = rng.uniform(0, 6.3), rng.uniform(.004, .030); th = rng.uniform(.006, .015); tone = rng.uniform(.18, 1); cx = x0 + (0.5 - x0) * .32 * v ** 2 + am * np.sin(ph + v * rng.uniform(4, 10)) * v; w = th * np.clip((end - v) / .30, 0, 1) ** .6
-            d = np.abs(x[None] - cx[:, None]); a = np.clip((w[:, None] - d) / .0035 + .5, 0, 1) * (w[:, None] > .0006); q = slice(l * c, l * c + c); G[:, q] = G[:, q] * (1 - a) + (tone * (1 - .5 * (d / np.maximum(w[:, None], 1e-4)) ** 2)) * a; R[:, q] = np.maximum(R[:, q], a); B[:, q] = B[:, q] * (1 - a) + rng.random() * a
+        for s in range(105):
+            r = rng.random(); x0 = .5 + (r - .5) * .92; end = 1 - .30 * abs(r - .5) * 2 * rng.random() - .42 * rng.random() ** 1.6; ph, am = rng.uniform(0, 6.3), rng.uniform(.006, .045); th = rng.choice([rng.uniform(.0018, .0034), rng.uniform(.0040, .0085)], p=[.62, .38]); tone = rng.uniform(.10, 1); cx = x0 + (0.5 - x0) * .32 * v ** 2 + am * np.sin(ph + v * rng.uniform(4, 10)) * v; w = th * np.clip((end - v) / .30, 0, 1) ** .6
+            d = np.abs(x[None] - cx[:, None]); a = np.clip((w[:, None] - d) / .0022 + .5, 0, 1) * (w[:, None] > .0006); q = slice(l * c, l * c + c); G[:, q] = G[:, q] * (1 - a) + (tone * (1 - .5 * (d / np.maximum(w[:, None], 1e-4)) ** 2)) * a; R[:, q] = np.maximum(R[:, q], a); B[:, q] = B[:, q] * (1 - a) + rng.random() * a
     return Image.fromarray((np.clip(np.stack([R, G, B], 2), 0, 1) * 255).astype(np.uint8))
 
 # ---------- ink
@@ -115,3 +124,19 @@ def print_(w=1536, seed=11):
     for i, (x, y) in enumerate([(.24, .34), (.74, .40), (.48, .72), (.02, .02)]): flower(dF, x * w, y * w, w * .085, i * 1.1, 255, 0)
     return [np.asarray(q, np.float32) / 255 for q in (A, B, F)]
 def tile(M, u, v): h, w = M.shape; return M[(np.floor(v * h).astype(int) % h), (np.floor(u * w).astype(int) % w)]
+
+# ---------- sunglasses for the people on the beach: the rider's shape, lighter
+def sunglasses(make, face_pts, ez, ear_y, half_w):
+    """returns meshes: frame with lenses, and the two arms. face_pts: points of the face around the eyes"""
+    from skimage.measure import marching_cubes
+    B = 5.2; gy = (face_pts[:, 1] - B * face_pts[:, 0] ** 2 + np.where((np.abs(face_pts[:, 0]) < .012) & (face_pts[:, 2] < ez + .004), .02, 0)).min() - .004; h = .0016
+    def lens(x, z, g=0.): u = np.abs(x) - .0338; v = z - .0008 - .085 * u; a, b = .0262 + g, .0198 + g; return ((np.abs(u / a) ** 3 + np.abs(v / b) ** 3 + 1e-9) ** (1 / 3) - 1) * .0205
+    X, Y, Z = np.meshgrid(np.arange(-.074, .074, h), np.arange(-.006, .0065, h * .7), np.arange(-.027, .029, h), indexing='ij'); rim = np.minimum(np.minimum(lens(X, Z, .0042), np.maximum(np.abs(X) - .0105, np.abs(Z - .0085 + 30 * X * X) - .0038)), np.maximum(np.maximum(np.abs(X) - .0695, .050 - np.abs(X)), np.abs(Z - .0105) - .0055)); thick = np.where(lens(X, Z, -.0004) < 0, .0008, .0021)
+    v, f, _, _ = marching_cubes(np.maximum(rim, np.abs(Y) - thick), 0, spacing=(h, h * .7, h)); v += [-.074, -.006, -.027]; v[:, 1] += gy + B * v[:, 0] ** 2; v[:, 2] += ez - .0015; out = [make('glasses', v, f[:, ::-1].tolist())]
+    for sx in (1, -1):
+        x0, y0, z0 = .0688, gy + B * .0688 ** 2, ez + .009; P = [(sx * (x0 + (half_w - x0) * smooth(0, 1, np.float64(u))), y0 + (ear_y - y0) * u, z0 - .0015 * u) for u in np.linspace(0, 1, 6)] + [(sx * (half_w - .002), ear_y + .014, z0 - .018), (sx * (half_w - .003), ear_y + .017, z0 - .032)]; vs, fs = [], []
+        for p in P: vs += [(p[0] - .0016, p[1], p[2] - .004), (p[0] + .0016, p[1], p[2] - .004), (p[0] + .0016, p[1], p[2] + .004), (p[0] - .0016, p[1], p[2] + .004)]
+        for k in range(len(P) - 1):
+            for j in range(4): fs.append([k * 4 + j, k * 4 + (j + 1) % 4, (k + 1) * 4 + (j + 1) % 4, (k + 1) * 4 + j])
+        out.append(make('arm', vs, fs))
+    return out

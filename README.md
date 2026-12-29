@@ -144,6 +144,7 @@ Every jump is named and scored from what your body and the kite really did.
 - **You ride the water you see.** The same waves move the board and the picture. The sandbar really does flatten the sea behind it.
 - **People move like people.** Walking, flips, dancing and high fives are real motion capture, blended live, with feet that stay planted.
 - **Kite moves are animated in Blender** as key poses for each phase of a trick. Hands stay on the bar and feet in the straps while the physics decides the rest.
+- **He looks like a person.** Real skin and sculpted muscles that tighten when they work. His face strains, gasps and grins. A thousand locks of hair catch the light strand by strand.
 - **The rider has style.** Three outfits, and loose hair, a cap or a helmet. Hair and shorts move with the wind you ride into. On a calm stretch one hand comes off the bar, and a good landing gets a celebration.
 - **The rider gets wet.** Skin, hair and suit shine when you come out of the sea, then dry on the beach.
 - **Every sound is made in code.** Wind, lines, board, steps, thunder and the radio at the bar all have a place, so you hear where the kite is. There is optional music that grows with your jumps. Turn it up in the settings.

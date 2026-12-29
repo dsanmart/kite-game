@@ -22,6 +22,12 @@ export const QUALITY = {
   high: { people: 20, fft: 256, foam: 1024, rings: 300, sectors: 420, puffs: 900, drops: 6000, sprayRate: 1.5, msaa: 4, shoreZ: 512, others: 8, scale: 1.5, shadow: 2048 },
 };
 const picture = (tl, url) => tl.loadAsync(url + '.webp').catch(() => tl.loadAsync(url + '.jpg'));   // the .jpg originals are the fallback
+// models are stored with 16-bit positions and texture coordinates (tools/pack-models.mjs): back to real sizes
+function unpack(g) {
+  const J = g.parser.json, done = new Set(); g.scene.traverse(o => { if (!o.isMesh) return; const ref = g.parser.associations.get(o), pr = J.meshes[ref.meshes].primitives[ref.primitives || 0].attributes; if (done.has(o.geometry)) return; done.add(o.geometry);
+    for (const [n, k] of [['position', 'POSITION'], ['uv', 'TEXCOORD_0'], ['uv1', 'TEXCOORD_1']]) { const a = o.geometry.attributes[n], s = pr[k] != null && J.accessors[pr[k]].extras?.scale; if (!a || !s) continue; const f = new Float32Array(a.count * a.itemSize); for (let i = 0; i < a.count; i++) for (let c = 0; c < a.itemSize; c++) f[i * a.itemSize + c] = a.getComponent(i, c) * s; o.geometry.setAttribute(n, new THREE.BufferAttribute(f, a.itemSize)); }
+    o.geometry.computeBoundingBox(); o.geometry.computeBoundingSphere(); }); return g;
+}
 // the three outfits: which skin and which colours
 export const STYLES = { sunset: ['body', 'gear'], acid: ['body', 'acid'], classic: ['wet', 'classic'] };
 export async function loadAssets(onProgress = () => {}, style = 'sunset') {
@@ -29,7 +35,7 @@ export async function loadAssets(onProgress = () => {}, style = 'sunset') {
   const tl = new THREE.TextureLoader(), tex = (n, srgb, flip) => tick(picture(tl, base + n).then(t => { t.flipY = flip; t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.anisotropy = 8; T[n] = t; }));
   const [skin, cloth] = STYLES[style] || STYLES.sunset, dress = (s, c) => [[s + '_color', true], [s + '_orm', false], [s + '_normal', false], [c + '_color', true], ...(s === 'wet' ? [['body_wrinkle', false]] : [])]; for (const [n, c] of dress(skin, cloth)) tex(n, c, false);
   tex('gear_orm', false, false); tex('gear_normal', false, false); tex('hair', false, false); tex('kite_color', true, false); tex('board_color', true, false); tex('sky', false, true);
-  let rider, gear, anchors; const gl = new GLTFLoader(); const model = n => import(`../assets/${n}.glb.js`).then(m => { const t = atob(m.default.replace(/\s+/g, '')), b = new Uint8Array(t.length); for (let i = 0; i < t.length; i++) b[i] = t.charCodeAt(i); return gl.parseAsync(b.buffer, ''); });
+  let rider, gear, anchors; const gl = new GLTFLoader(); const model = n => import(`../assets/${n}.glb.js`).then(m => { const t = atob(m.default.replace(/\s+/g, '')), b = new Uint8Array(t.length); for (let i = 0; i < t.length; i++) b[i] = t.charCodeAt(i); return gl.parseAsync(b.buffer, ''); }).then(unpack);
   tick(model('rider').then(g => rider = g)); tick(model('gear').then(g => gear = g)); tick(fetch(base + 'kite_anchors.json').then(r => r.json()).then(a => anchors = a));
   await Promise.all(jobs); const G = {}; gear.scene.traverse(o => { if (o.isMesh) G[o.name === 'deck' ? 'board' : o.name] = o.geometry; }); T.sky.wrapS = THREE.RepeatWrapping; T.sky.wrapT = THREE.ClampToEdgeWrapping; T.sky.needsUpdate = true;
   // what only the beach needs comes later: the people and all recorded movement. rest() starts it and resolves when it is there

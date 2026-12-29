@@ -42,7 +42,7 @@ def garment(name, body, box, inner, thick, cut, h=.0035, r=.006, faces=9000, rel
     if far.any() and (n0[far] * (c0[far] - body.P[i[far]])).sum() < 0: ob.data.flip_normals()
     return ob
 
-def sheet(name, body, box, gap, thick, cut, h=.0045, faces=6000):
+def sheet(name, body, box, gap, thick, cut, h=.0045, faces=6000, hang=None):
     """Thin cloth: one clean surface at `gap` from the body, trimmed exactly along cut = 0, then given a little thickness."""
     import bmesh; from cut import clip, hem
     lo, hi = np.array(box[0], float), np.array(box[1], float); n = np.ceil((hi - lo) / h).astype(int) + 1; g = np.stack(np.meshgrid(*[lo[i] + np.arange(n[i]) * h for i in range(3)], indexing='ij'), 3).reshape(-1, 3)
@@ -66,6 +66,20 @@ def sheet(name, body, box, gap, thick, cut, h=.0045, faces=6000):
         if len(isl) < 200: keep += isl
     bmesh.ops.delete(bm, geom=keep, context='VERTS'); bm.normal_update(); bm.to_mesh(ob.data); bm.free(); c0 = np.array([p.center for p in ob.data.polygons]); n0 = np.array([p.normal for p in ob.data.polygons]); q, i = body.t.query(c0)
     if (n0 * (c0 - body.P[i])).sum() < 0: ob.data.flip_normals()
+    if hang: hang(ob)
     mod('SOLIDIFY', thickness=thick, offset=1, use_rim=True)
     for p in ob.data.polygons: p.use_smooth = True
     return ob
+
+def drape(ob, body_v, body_f, body_w, cloth_w, bones, joints, pose, pin, down, frames=46, self_=True):
+    """Poses body and cloth, lets the cloth fall and fold on the body, and brings it back to the rest pose with the folds in it.
+    pose: bone -> 4x4 matrix in rest space. pin(P): 1 where the cloth is held. down: which way is down for the posed body"""
+    scene = bpy.context.scene; T = np.stack([pose.get(b, np.eye(4)) for b in bones]); V = np.array([q.co for q in ob.data.vertices]); Mc = np.einsum('ni,ijk->njk', cloth_w(V), T); Mb = np.einsum('ni,ijk->njk', body_w, T); go = lambda M, P: (M[:, :3, :3] @ P[:, :, None])[:, :, 0] + M[:, :3, 3]
+    me = bpy.data.meshes.new('col'); me.from_pydata(go(Mb, body_v).tolist(), [], body_f); me.update(); col = bpy.data.objects.new('col', me); scene.collection.objects.link(col); cm = col.modifiers.new('c', 'COLLISION'); col.collision.thickness_outer = .0025; col.collision.cloth_friction = 9
+    ob.data.vertices.foreach_set('co', go(Mc, V).astype(np.float32).ravel()); ob.data.update(); g = ob.vertex_groups.new(name='pin'); w = pin(V)
+    for i in np.nonzero(w > .01)[0]: g.add([int(i)], float(w[i]), 'REPLACE')
+    m = ob.modifiers.new('cloth', 'CLOTH'); c = m.settings; c.quality = 8 if self_ else 5; c.mass = .22; c.tension_stiffness = c.compression_stiffness = 22; c.shear_stiffness = 6; c.bending_stiffness = .06; c.tension_damping = c.compression_damping = 8; c.air_damping = 1.5; c.vertex_group_mass = 'pin'; c.shrink_min = -.035; m.collision_settings.collision_quality = 4; m.collision_settings.distance_min = .003; m.collision_settings.use_self_collision = self_; m.collision_settings.self_distance_min = .003; m.point_cache.frame_start, m.point_cache.frame_end = 1, frames; scene.frame_start, scene.frame_end = 1, frames; scene.gravity = tuple(np.array(down) * 9.8)
+    for f in range(1, frames + 1): scene.frame_set(f)
+    ob_ = ob; ev = ob.evaluated_get(bpy.context.evaluated_depsgraph_get()); P = np.array([q.co for q in ev.data.vertices]); moved = np.linalg.norm(P - go(Mc, V), axis=1); ob.modifiers.remove(m); ob.vertex_groups.clear(); inv = np.linalg.inv(Mc); R = go(inv, P); far = np.linalg.norm(R - V, axis=1); k = np.minimum(1, .035 / np.maximum(far, 1e-6)); D = (R - V) * k[:, None]; E_ = np.array([e.vertices for e in ob.data.edges]); n_ = np.bincount(E_.ravel(), minlength=len(V))[:, None]
+    for _ in range(3): A_ = np.zeros_like(D); np.add.at(A_, E_[:, 0], D[E_[:, 1]]); np.add.at(A_, E_[:, 1], D[E_[:, 0]]); D = D * .5 + A_ / np.maximum(n_, 1) * .5
+    R = V + D; ob.data.vertices.foreach_set('co', R.astype(np.float32).ravel()); ob.data.update(); bpy.data.objects.remove(col); scene.frame_set(1); print('DRAPE moved mm', np.percentile(moved, [50, 90, 100]) * 1000, 'back at rest mm', np.percentile(far, [50, 90, 100]) * 1000)
