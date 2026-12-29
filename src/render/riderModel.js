@@ -212,6 +212,8 @@ export class RiderModel {
     { const kf = perp(from(S.kp).sub(from(S.pos)).normalize(), U), hor = kf.length(), L0 = v().crossVectors(U, F), az = Math.atan2(kf.dot(L0), kf.dot(F)), w = sm(.12, .5, hor) * (1 - .9 * this.grabW), spin = inAir ? sm(3.5, 1, Math.abs(S.yawV)) * sm(1.2, .2, Math.abs(Math.sin(S.yaw / 2)) * 2) : 1;
       const rest = Math.abs(az) > .8 ? az - Math.sign(az) * .8 : 0; this.face = ease(this.face, inAir ? rest * w * spin * sm(.25, 1, S.tta) : 0, inAir ? 5 : 8, dt); if (Math.abs(this.face) > .001) F = rotV(F, U, this.face);
       let a2 = az - this.face; if (a2 > Math.PI) a2 -= TAU; if (a2 < -Math.PI) a2 += TAU; this.kt = ease(this.kt, walk || swim || crash ? 0 : clamp(a2, -.85, .85) * w * spin * (Math.abs(a2) > 2.4 ? .3 : 1), 7, dt); }
+    // unhooked in the air: arms out, body stretched flat behind the bar, board up behind you
+    this.ral = ease(this.ral || 0, inAir && S.unhooked && !S.pass && S.modeT > .06 && S.tta > .28 ? 1 : 0, 8, dt); this.uh = ease(this.uh || 0, S.unhooked ? 1 : 0, 6, dt); if (this.ral > .01) { const k = from(S.kp).sub(from(S.pos)).setY(0).normalize(), R = this.ral; U.lerp(k.multiplyScalar(.93).add(v(0, .30, 0)).normalize(), .92 * R).normalize(); F = perp(F.lerp(v(0, -1, 0), .95 * R), U).normalize(); }
     // rotations: spin about the body's length, roll head-over-board
     const yaw = (inAir ? S.yaw : 0) + this.flip; if (yaw) F = rotV(F, U, -yaw);
     let roll = inAir ? S.roll : 0; if (crash) { this.tumV *= Math.exp(-dt * 2.2); this.tum += this.tumV * dt; const g = Math.round(this.tum / TAU) * TAU; this.tum = ease(this.tum, g, 2.6, dt); roll = this.tum; }
@@ -219,13 +221,15 @@ export class RiderModel {
     if (walk) { U.set(0, 1, 0).addScaledVector(T, clamp(.03 + .035 * (S.walkV || 0), -.05, .2)).normalize(); F = perp(v(Math.cos(this.psi), 0, Math.sin(this.psi)), U).normalize(); }
     if (leap) { if (S.yaw) F = rotV(F, U, -S.yaw); if (S.roll) { const ax = v().crossVectors(U, F).normalize(); U = rotV(U, ax, S.roll); F = rotV(F, ax, S.roll); } }
     this.float = ease(this.float || 0, swim ? 1 : 0, swim ? 3.5 : 8, dt); if (this.float > .01) { U.lerp(v(-.5, .85, 0), .8 * this.float).normalize(); F = perp(F, U).normalize(); }
+    // the board is gone: stretched out in the water behind the kite, face down, rolled onto the arm that is the fin
+    this.dg = ease(this.dg || 0, swim && S.board ? 1 : 0, swim ? 3.2 : 9, dt); this.lost = ease(this.lost || 0, S.board ? 1 : 0, S.board ? 5 : 7, dt); const dg = this.dg * this.dg * (3 - 2 * this.dg); if (dg > .01) { const go = lv.clone().setY(0).multiplyScalar(.25).add(T).normalize(); U.lerp(go.multiplyScalar(.88).add(v(0, .46 + .05 * Math.sin(t * 2.6), 0)).normalize(), dg).normalize(); F = perp(F.lerp(v(.25 + .35 * (S.fin || 0), -1, 0), dg), U).normalize(); }
     let X = v().crossVectors(U, F);                                                       // rider's left
     const nose = T.dot(X) > 0 ? 1 : -1; if (Math.abs(T.dot(X)) > .25 || !this.nose || inAir) this.nose = inAir && this.nose && (S.grab || Math.abs(S.yawV) > .5 || Math.abs(S.roll) > .3) ? this.nose : nose; const K = (this.moves ||= new Moves()).update(S, dt, this.mirror = this.mirror == null || !this.last ? this.nose : ease(this.mirror, this.nose, 8, dt)), DEG = Math.PI / 180;   // the animated move for this moment
     // how much the knees bend
     const spinning = inAir ? clamp((Math.abs(S.rollV) + Math.abs(S.yawV) * .6) / 5, 0, 1) : 0, tta = S.tta, grab = S.grab ? 1 : 0;
     this.steps ||= { l: { x: 0, y: 0, p: 0 }, r: { x: 0, y: 0, p: 0 } }; let c = .26 + .40 * S.load + .75 * S.absorb + .10 * S.edge;
     if (inAir) c = Math.max(.50 + .10 * Math.sin(t * 1.7) + .48 * spinning * sm(.3, .9, tta), .92 * this.grabW) * (1 - .62 * sm(.8, .2, tta) * (1 - spinning)) + (S.legs ? -.25 : 0); if (inAir && S.modeT < .35) c = Math.min(c, .02);
-    const st = ride ? clamp(S.stumble || 0, 0, 1) : 0, stw = this.stw = ease(this.stw || 0, sm(0, .5, st), 11, dt); c += stw * .55; if (S.boardOff > .05) c = .12; if (crash) c = .55 + .25 * Math.sin(t * 9); if (swim) c = .75; c = clamp(c, 0, 1); this.cr = ease(this.cr, c, inAir ? 7 : 12, dt);
+    const st = ride ? clamp(S.stumble || 0, 0, 1) : 0, stw = this.stw = ease(this.stw || 0, sm(0, .5, st), 11, dt); c += stw * .55; if (S.boardOff > .05) c = .12; if (crash) c = .55 + .25 * Math.sin(t * 9); if (swim) c = .75 - .55 * dg; c += (.12 - c) * this.ral; c = clamp(c, 0, 1); this.cr = ease(this.cr, c, inAir ? 7 : 12, dt);
     const chop = ride ? .018 * Math.sin(t * 13.1) * sm(3, 10, S.speed) + .012 * Math.sin(t * 21.7) : 0; const D = clamp(K.d - .30 * this.need * this.grabW + chop - this.soak(S, ride, dt), .36, .85);    // pelvis to deck
     this.grabW = ease(this.grabW, grab, grab ? 7 : 9, dt); this.foot1 = ease(this.foot1, S.oneFoot ? 1 : 0, 7, dt); this.off = ease(this.off, S.boardOff, 12, dt);
 
@@ -239,7 +243,7 @@ export class RiderModel {
     const pos = from(S.pos), bRide = v(pos.x, S.sy + lift - sink, pos.z), P = v(), bp = v();
     const heel = v(0, 0, 1).applyQuaternion(bq);                                          // toe side of the board
     this.sunk = ease(this.sunk || 0, swim || (crash && S.modeT > .35 && S.clear < .5) ? 1 : 0, swim || crash ? 3 : 7, dt);
-    if (crash || swim) { P.copy(pos); P.y += (Math.min(P.y, S.sy - .22 + .04 * Math.sin(t * 2.1)) - P.y) * this.sunk; bp.copy(P).addScaledVector(U, -D); bq.copy(qA); }
+    if (crash || swim) { P.copy(pos); P.y += (Math.min(P.y, S.sy - .22 + .15 * dg + .04 * Math.sin(t * 2.1)) - P.y) * this.sunk; bp.copy(P).addScaledVector(U, -D); bq.copy(qA); }
     else if (walk) { this.stride(S, dt); P.copy(pos); P.y = leap ? pos.y - .045 : Math.min(pos.y, S.gy + .96) - .045 + this.bob; bp.copy(P).addScaledVector(U, -D); }
     else { const pr = bRide.clone().addScaledVector(U, D), pa = pos.clone(), ba = pos.clone().addScaledVector(U, -D).addScaledVector(F, -K.hz).addScaledVector(X, -K.hx); P.lerpVectors(pr, pa, air); bp.lerpVectors(bRide, ba, air); }
     // hips push towards the kite when loaded, sit back when crouched
@@ -249,15 +253,15 @@ export class RiderModel {
     // ---- pelvis and spine: twist towards travel, fold for grabs
     this.tws = ease(this.tws, walk ? 0 : T.dot(X) > 0 ? 1 : -1, 6, dt); const tw = this.tws * (1 - air) * .42 * (1 - .6 * clamp(this.fold * 1.6, 0, 1)) * (1 - .8 * clamp(Math.abs(this.kt) * 1.4, 0, 1)) + this.kt, lean = (.10 + .42 * this.cr + .18 * S.load) * (1 - .25 * air) + .58 * this.grabW - (ride ? .16 * S.edge : 0) - (this.off > .3 ? -.15 : 0) + .42 * spinning * air * (1 - this.grabW) - .30 * air * sm(.55, .1, S.modeT) + stw * .5 + this.fold + .9 * this.need * this.grabW + (leap ? .75 * S.tuck - .15 * S.dive - .1 * S.star : 0);
     const q0 = basis(X, U, F), turnY = a => new Q4().setFromAxisAngle(v(0, 1, 0), a), turnX = a => new Q4().setFromAxisAngle(v(1, 0, 0), a), turnZ = a => new Q4().setFromAxisAngle(v(0, 0, 1), a);
-    const extra = .10 * S.steer * (1 - air * .5), bend = K.sf * DEG + this.fold + .8 * this.need * this.grabW, bow = -K.ss * DEG + extra, twist = K.st * DEG * (1 - .7 * clamp(Math.abs(this.kt) * 1.4, 0, 1)) + this.kt;
+    const extra = .10 * S.steer * (1 - air * .5), bend = K.sf * DEG + this.fold + .8 * this.need * this.grabW - .30 * dg, bow = -K.ss * DEG + extra, twist = K.st * DEG * (1 - .7 * clamp(Math.abs(this.kt) * 1.4, 0, 1)) + this.kt;
     this.pel.copy(P); this.root.position.copy(P); this.group.position.set(0, 0, 0);
     const pw = this.w.pelvis; pw.p.set(0, 0, 0); const hips = q0.clone().multiply(turnY(K.py * DEG + this.kt * .22)).multiply(turnX(K.pp * DEG + .18 * this.fold)).multiply(turnZ(K.pr * DEG)), parts = [['pelvis', 0, 0, 0], ['spine_01', .34, .28, .34], ['spine_02', .68, .62, .68], ['spine_03', 1, 1, 1]];
     let chestQ; for (const [nme, l, y, r] of parts) { const d = hips.clone().multiply(turnY(twist * y)).multiply(turnX(bend * l)).multiply(turnZ(bow * r)); if (nme === 'pelvis') { pw.q.copy(d).multiply(this.rest.pelvis.q); this.b.pelvis.position.set(0, 0, 0); this.b.pelvis.quaternion.copy(pw.q); } else this.turn(nme, d); chestQ = d; }
     // rig bones are relative to the root object, so make sure nothing above the pelvis adds a transform
     // ---- head looks where the rider is going, up to the kite, or down to the landing
-    let look = T.clone().multiplyScalar(ride ? 1 : .55).add(n.clone().multiplyScalar(ride ? .30 + .7 * sm(.3, .8, S.load) : .8 + 1.2 * sm(1.1, .3, S.modeT))); if (inAir && S.vel.y < -1 && tta < 1.6) look = lv.clone().normalize().add(v(0, -.35, 0)); if (crash || swim) look = n.clone(); if (walk) look = leap ? F.clone().addScaledVector(U, -.12) : T.clone().add(v(0, -.05, 0)); look.normalize(); if (inAir && Math.abs(S.rollV) > 1.2 && tta > .6) look = rotV(look, rollAx, clamp(S.rollV * .16, -.8, .8)); else if (inAir && Math.abs(S.yawV) > 1.2) look = rotV(look, U, -clamp(S.yawV * .14, -.7, .7));   // the head leads a rotation
+    let look = T.clone().multiplyScalar(ride ? 1 : .55).add(n.clone().multiplyScalar(ride ? .30 + .7 * sm(.3, .8, S.load) : .8 + 1.2 * sm(1.1, .3, S.modeT))); if (inAir && S.vel.y < -1 && tta < 1.6) look = lv.clone().normalize().add(v(0, -.35, 0)); if (crash || swim) look = n.clone().lerp(T.clone().add(v(0, .25, 0)), .8 * dg); if (walk) look = leap ? F.clone().addScaledVector(U, -.12) : T.clone().add(v(0, -.05, 0)); look.normalize(); if (inAir && Math.abs(S.rollV) > 1.2 && tta > .6) look = rotV(look, rollAx, clamp(S.rollV * .16, -.8, .8)); else if (inAir && Math.abs(S.yawV) > 1.2) look = rotV(look, U, -clamp(S.yawV * .14, -.7, .7));   // the head leads a rotation
     { const own = v(0, 0, 1).applyQuaternion(q0.clone().multiply(turnY(K.ht * DEG)).multiply(turnX(K.hn * DEG))); look.lerp(own, inAir ? .72 * (1 - .75 * sm(.7, .25, tta)) : ride ? .55 : 0).normalize(); }   // the animated look, until there is a landing to look at
-    const cf = v(0, 0, 1).applyQuaternion(chestQ), cu = v(0, 1, 0).applyQuaternion(chestQ), an = cf.angleTo(look); if (an > 1.15) look.copy(cf).lerp(look, 1.15 / an).normalize();
+    const cf = v(0, 0, 1).applyQuaternion(chestQ), cu = v(0, 1, 0).applyQuaternion(chestQ), an = cf.angleTo(look); { const most = 1.15 + .45 * dg; if (an > most) look.copy(cf).lerp(look, most / an).normalize(); }
     const lq = (() => { const z = look, x = v().crossVectors(cu, z).normalize(); return basis(x, v().crossVectors(z, x), z); })(); if (!this.lookQ) this.lookQ = lq.clone(); this.lookQ.slerp(lq, 1 - Math.exp(-dt * 8));
     this.turn('neck_01', chestQ.clone().slerp(this.lookQ, .45)); this.turn('head', chestQ.clone().slerp(this.lookQ, .95));
 
@@ -265,11 +269,11 @@ export class RiderModel {
     const wp = (nme, off) => off.clone().applyQuaternion(this.w[nme].q.clone().multiply(this.rest[nme].q.clone().invert())).add(this.w[nme].p).add(P);
     this.hook.copy(wp('pelvis', v(0, .10, .17))); const kd = from(S.kp).sub(this.hook).normalize();
     // the bar is always in front of the chest: when the kite is behind or straight above, the lines bend round the body, not through it
-    { const l = kd.clone().applyQuaternion(chestQ.clone().invert()), hor = Math.hypot(l.x, l.z), az = clamp(Math.atan2(l.x, l.z), -.7, .7); l.set(Math.sin(az) * hor, clamp(l.y, -.25, .93), Math.max(Math.cos(az) * hor, .36)).normalize(); if (!this.kdS) this.kdS = l.clone(); this.kdS.lerp(l, 1 - Math.exp(-dt * 14)).normalize(); kd.copy(this.kdS).applyQuaternion(chestQ); }
+    { const l = kd.clone().applyQuaternion(chestQ.clone().invert()), hor = Math.hypot(l.x, l.z), az = clamp(Math.atan2(l.x, l.z), -.7, .7); l.set(Math.sin(az) * hor, clamp(l.y, -.25, .93), Math.max(Math.cos(az) * hor, .36 - .5 * dg)).normalize(); if (!this.kdS) this.kdS = l.clone(); this.kdS.lerp(l, 1 - Math.exp(-dt * 14)).normalize(); kd.copy(this.kdS).applyQuaternion(chestQ); }
     let bx = perp(v(-1, 0, 0).applyQuaternion(chestQ), kd); if (bx.lengthSq() < .02) bx = perp(this.barX, kd); bx.normalize();
     if (!this.barS) this.barS = bx.clone(); this.barS.lerp(bx, 1 - Math.exp(-dt * 16)); if (this.barS.lengthSq() < .05) this.barS.copy(bx); this.barS.copy(perp(this.barS, kd)).normalize();
     const th = S.steer * .62, slack = S.down ? .15 : 0; const bX = this.barS.clone().multiplyScalar(Math.cos(th)).addScaledVector(kd, -Math.sin(th)); this.barX.copy(bX);
-    this.barC.copy(this.hook).addScaledVector(kd, (.30 + .27 * (1 - (walk ? .75 : S.sheet))) * (1 - .30 * K.pull) - slack); this.reach(kd, chestQ, P, dt); const ps = S.pass || 0, pz = ps ? sm(0, .12, ps) * sm(1, .90, ps) : 0; if (pz) { const k = from(S.kp).sub(P), hz = k.setY(0).normalize(), front = Math.max(0, hz.dot(F)), at = P.clone().addScaledVector(hz, .33 + .12 * front).add(v(0, .10 + .06 * front, 0)); this.barC.lerp(at, pz); this.hook.lerp(this.barC, pz); const ax = v().crossVectors(hz, v(0, 1, 0)); if (ax.dot(bX) < 0) ax.negate(); bX.lerp(ax, pz).normalize(); this.barX.copy(bX); kd.lerp(from(S.kp).sub(this.barC).normalize(), pz).normalize(); } const bY = perp(kd, bX).normalize();
+    this.barC.copy(this.hook).addScaledVector(kd, (.30 + .27 * (1 - (walk ? .75 : S.sheet))) * (1 - .30 * K.pull) - slack); if (this.uh > .01) { this.barC.lerp(wp('spine_03', v(0, .10, .04)).addScaledVector(kd, .46 + .06 * this.ral), this.uh); this.hook.lerp(this.barC, this.uh); } this.reach(kd, chestQ, P, dt); const ps = S.pass || 0, pz = ps ? sm(0, .12, ps) * sm(1, .90, ps) : 0; if (pz) { const k = from(S.kp).sub(P), hz = k.setY(0).normalize(), front = Math.max(0, hz.dot(F)), at = P.clone().addScaledVector(hz, .33 + .12 * front).add(v(0, .10 + .06 * front, 0)); this.barC.lerp(at, pz); this.hook.lerp(this.barC, pz); const ax = v().crossVectors(hz, v(0, 1, 0)); if (ax.dot(bX) < 0) ax.negate(); bX.lerp(ax, pz).normalize(); this.barX.copy(bX); kd.lerp(from(S.kp).sub(this.barC).normalize(), pz).normalize(); } const bY = perp(kd, bX).normalize();
     this.bar.position.copy(this.barC); this.bar.quaternion.copy(basis(bX.clone().negate(), bY, v().crossVectors(bX.clone().negate(), bY))); this.bar.updateMatrixWorld();
 
     // ---- hands
@@ -281,6 +285,9 @@ export class RiderModel {
     if (this.foot > .01) {                                                                 // out of the water the board goes under the arm on the side away from the kite
       const c = this.carry = 'r', sd = c === 'l' ? 1 : -1, o = sm(.05, .95, this.foot), bx = F.clone().add(v(0, .10, 0)).normalize(), by = perp(X.clone().multiplyScalar(sd).add(v(0, .10, 0)), bx).normalize(); this.board.position.lerp(P.clone().addScaledVector(X, sd * .285).add(v(0, .10, 0)).addScaledVector(F, .06), o); this.board.quaternion.slerp(basis(bx, by, v().crossVectors(bx, by)), o);
       { const down = v(0, 0, 1).applyQuaternion(this.board.quaternion); if (down.y > 0) { by.negate(); this.board.quaternion.slerp(basis(bx, by, v().crossVectors(bx, by)), o); } }
+    }
+    if (this.lost > .005) {                                                                 // floating free, turning slowly, deck up
+      const b = S.board; if (b) { const q = new Q4().setFromEuler(new THREE.Euler(.10 * Math.sin(t * 1.9), b.a || 0, .08 * Math.sin(t * 2.3 + 1))); (this.lp ||= v()).set(b.x, b.y + .035 + .02 * Math.sin(t * 2.1), b.z); (this.lq ||= new Q4()).copy(q); } const o = this.lost * this.lost * (3 - 2 * this.lost); if (this.lp && this.lp.distanceTo(P) < 400) { this.board.position.lerp(this.lp, o); this.board.position.y += .9 * Math.sin(Math.PI * o) * (S.board ? 1 : .2); this.board.quaternion.slerp(this.lq, o); }
     }
     this.board.updateMatrixWorld();
     for (const s of ['l', 'r']) {
@@ -299,6 +306,7 @@ export class RiderModel {
       if (this.lay > .01 && s === rear) {                                                     // trailing in the water
         const sh0 = this.shoulder(chestQ).add(P).add(local(sg * .2, 0, 0)), o = v(-Math.cos(this.psi), 0, -Math.sin(this.psi)), at = sh0.clone().addScaledVector(o, .17).addScaledVector(T, -.30), n0 = S.sn; at.y = S.sy - ((at.x - S.pos.x) * n0.x + (at.z - S.pos.z) * n0.z) / Math.max(.5, n0.y) + .055 + .02 * Math.sin(t * 7); blend(sm(.15, .8, this.lay), at, T.clone().multiplyScalar(-.75).addScaledVector(o, .25).add(v(0, -.55, 0)), T.clone().multiplyScalar(-.35).add(v(0, -.8, 0)).addScaledVector(o, .1), .12); this.dip = { at, w: this.lay };
       }
+      if (dg > .01 && sg * X.x < 0) blend(sm(.1, .9, dg * (.25 + .75 * (S.fin || 0))), this.shoulder(chestQ).add(P).add(v(-.34, -.34, 0)).addScaledVector(T, .10), v(-.45, -.85, 0).normalize(), T.clone().negate(), .1);   // one arm down and out, like a fin
       if (crash) blend(sm(0, .15, S.modeT) * sm(1.6, .9, S.modeT), P.clone().add(local(.55 * sg, .35 + .25 * Math.sin(t * 7 + sg), .15 * Math.cos(t * 6 + sg))), local(.7 * sg, .6, .1), local(0, -.5, .8), .2);
       if (walk && s === this.carry) { const bqz = this.board.quaternion, rail = v(0, .0, .175).applyQuaternion(bqz).add(this.board.position); blend(sm(.2, .9, this.foot), rail.addScaledVector(X, sg * .035).add(v(0, .055, 0)), v(0, -1, 0).addScaledVector(X, -sg * .15).normalize(), X.clone().multiplyScalar(-sg), .9); }
       if (leap && s !== this.carry) { const k = Math.max(S.tuck, S.star, S.dive), tg = v(sg * .28, -.30, .34).multiplyScalar(S.tuck).add(v(sg * .62, .30, .06).multiplyScalar(S.star)).add(v(sg * .08, .74, .16).multiplyScalar(S.dive)).multiplyScalar(1 / Math.max(.001, S.tuck + S.star + S.dive)); blend(sm(.1, .8, k), this.shoulder(chestQ).add(P).add(local(tg.x, tg.y, tg.z)), local(sg * (.2 + S.star), S.star * .5 + S.dive - .6 * S.tuck, .35), local(-sg * .6, 0, .5 - S.dive), .25); }   // let go of the bar
@@ -312,7 +320,7 @@ export class RiderModel {
     }
     if (this.gh && this.grabW > .5) { const m = this.miss['upperarm_' + this.gh[0]]; this.need = clamp(this.need + (m > .004 ? m * 14 + .3 : m < .001 ? -.05 : 0) * dt, 0, .5); } else this.need = ease(this.need, 0, 5, dt);   // fold and tuck until the hand really is on the rail
     // ---- feet in the straps, toes turned slightly out
-    const oneKick = this.foot1, freeSwing = this.off;
+    const oneKick = this.foot1, freeSwing = Math.max(this.off, this.lost);
     for (const s of ['l', 'r']) {
       const sg = s === 'l' ? 1 : -1, tq = bq, fwd = v(sg * .26, 0, .965).applyQuaternion(tq), bn = v(0, 1, 0).applyQuaternion(tq);
       let ank = v(sg * .265, .118, -.060).applyQuaternion(tq).add(bp).sub(P), fd = fwd.clone(), fu = bn.clone();

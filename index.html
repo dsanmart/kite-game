@@ -25,7 +25,7 @@
   <div class="tr"><b id="score">0</b><span>points</span><em id="clock"></em><p id="slots"></p><p id="next"></p></div>
   <div id="alt"><b id="altv">0.0</b><span>m</span></div>
   <svg id="win" viewBox="0 0 240 182" aria-hidden="true">
-    <path class="sky" d="M28 108A92 92 0 0 1 212 108Z"/><path class="arc" d="M28 108A92 92 0 0 1 212 108Z"/><path id="ticks"/><text class="t12" x="120" y="-1">12</text>
+    <path class="sky" d="M28 108A92 92 0 0 1 212 108Z"/><path class="arc" d="M28 108A92 92 0 0 1 212 108Z"/><path id="ticks"/><text class="t12" x="120" y="-1">12</text><text id="hk" x="120" y="-20">Hooked in</text>
     <polyline id="trail"/><path id="cueArc" d=""/><path id="kl"/><g id="dot"><path d="M-13 6Q0 -14 13 6Q0 -3 -13 6Z"/><path class="nose" d="M0 -11V-19"/></g><g id="barg"><path d="M-20 0H20"/></g>
     <text x="28" y="133">Power</text><text id="pw" class="r" x="212" y="133">Light</text><g id="pf"></g>
     <text id="bl" x="28" y="173">Bar out</text><text id="bw" class="r" x="212" y="173">In</text><rect class="tr" x="84" y="165.500" width="104" height="5" rx="2.500"/><rect id="lf" x="84" y="165.500" width="0" height="5" rx="2.500"/><rect id="bk" x="116" y="161.500" width="8" height="13" rx="3"/>
@@ -36,6 +36,7 @@
   <div id="pops" aria-live="polite"></div>
   <p id="act"><kbd id="actk">E</kbd><span id="actt"></span></p>
 </div>
+<p id="tag"><b id="tagd"></b><i id="taga"></i></p>
 <p id="say" aria-live="polite"></p>
 <div id="hint"><small id="hintstep"></small><p id="hinttext"></p></div>
 <div id="rec">Replay<span>any key to return</span></div>
@@ -61,6 +62,7 @@
       <h2 id="ptitle">Paused</h2>
       <nav><button id="bGo">Continue</button><button id="bRe">Restart</button><button id="bSkip">Skip this step</button><button id="bRep">Watch last jump</button><button id="bLog">Your tricks</button><button id="bMenu">Back to menu</button></nav>
       <div class="sets">
+        <label for="sBoard">Lose the board in a crash</label><select id="sBoard"><option value="auto">Automatic</option><option value="off">Never</option><option value="some">Sometimes</option><option value="always">Every hard one</option></select><output></output>
         <label for="sSens">Bar sensitivity</label><input id="sSens" type="range" min=".6" max="1.8" step=".1"><output for="sSens"></output>
         <label for="sWind">Wind</label><input id="sWind" type="range" min="14" max="40" step="1"><output for="sWind"></output>
         <label for="sKite">Kite size</label><input id="sKite" type="range" min="7" max="12" step="1"><output for="sKite"></output>
@@ -76,9 +78,9 @@
       <h3>The bar is your mouse</h3>
       <dl><dt>Left, right</dt><dd>Steer the kite</dd><dt>Towards you</dt><dd>Pull the bar in: more power, more float</dd><dt>Away</dt><dd>Let the bar out: less power</dd></dl>
       <h3>On the water</h3>
-      <dl><dt><kbd>A</kbd> <kbd>D</kbd></dt><dd>Turn the board left, right. It stays on the course you leave it on</dd><dt><kbd>S</kbd></dt><dd>Dig in the edge and climb upwind</dd><dt><kbd>W</kbd></dt><dd>Flatten the board, turn downwind, go faster</dd><dt><kbd>Space</kbd></dt><dd>Hold to load, let go to pop. The left mouse button does the same</dd><dt><kbd>Q</kbd></dt><dd>Lay right out and trail a hand in the water</dd><dt><kbd>E</kbd></dt><dd>Throw a shaka</dd><dt>Transition</dt><dd>Move the kite slowly over the top with the bar let out, then pull it in as the board stops. Too fast and it lifts you, too little pull and you sink</dd></dl>
+      <dl><dt><kbd>A</kbd> <kbd>D</kbd></dt><dd>Turn the board left, right. It stays on the course you leave it on</dd><dt><kbd>S</kbd></dt><dd>Dig in the edge and climb upwind</dd><dt><kbd>W</kbd></dt><dd>Flatten the board, turn downwind, go faster</dd><dt><kbd>Space</kbd></dt><dd>Hold to load, let go to pop. The left mouse button does the same</dd><dt><kbd>Q</kbd></dt><dd>Lay right out and trail a hand in the water</dd><dt><kbd>E</kbd></dt><dd>Throw a shaka</dd><dt><kbd>X</kbd></dt><dd>On Pro: unhook from the harness, and hook back in. Your arms tire, and there is no letting the bar out</dd><dt>Lost your board</dt><dd>Fly the kite to one side and it drags you along. <kbd>S</kbd> puts an arm down to climb upwind, <kbd>E</kbd> grabs the board when you are close</dd><dt>Transition</dt><dd>Move the kite slowly over the top with the bar let out, then pull it in as the board stops. Too fast and it lifts you, too little pull and you sink</dd></dl>
       <h3>In the air</h3>
-      <dl><dt><kbd>S</kbd> <kbd>W</kbd></dt><dd>Back roll, front roll</dd><dt><kbd>A</kbd> <kbd>D</kbd></dt><dd>Spin</dd><dt><kbd>Q</kbd> <kbd>E</kbd></dt><dd>Grab. Add <kbd>W</kbd> or <kbd>S</kbd> for nose, tail, melon or stalefish</dd><dt><kbd>F</kbd></dt><dd>Board off. Add <kbd>A</kbd> or <kbd>D</kbd> to spin with it, <kbd>Q</kbd> or <kbd>E</kbd> for one foot</dd><dt><kbd>X</kbd></dt><dd>Handle pass, on Pro</dd><dt>Loops</dt><dd>Keep steering the way you sent the kite for a megaloop. For a contraloop, send it briefly, then steer hard the other way and let go when it is round</dd><dt><kbd>Q</kbd>+<kbd>E</kbd></dt><dd>Dark slide</dd><dt><kbd>Space</kbd></dt><dd>Legs out to land soft. On Pro it also brakes your turn: rolls and spins do not stop by themselves</dd></dl>
+      <dl><dt><kbd>S</kbd> <kbd>W</kbd></dt><dd>Back roll, front roll</dd><dt><kbd>A</kbd> <kbd>D</kbd></dt><dd>Spin</dd><dt><kbd>Q</kbd> <kbd>E</kbd></dt><dd>Grab. Add <kbd>W</kbd> or <kbd>S</kbd> for nose, tail, melon or stalefish</dd><dt><kbd>F</kbd></dt><dd>Board off. Add <kbd>A</kbd> or <kbd>D</kbd> to spin with it, <kbd>Q</kbd> or <kbd>E</kbd> for one foot</dd><dt><kbd>X</kbd></dt><dd>Handle pass, on Pro. Pop while unhooked for a raley, add <kbd>W</kbd> for an S-bend</dd><dt>Loops</dt><dd>Keep steering the way you sent the kite for a megaloop. For a contraloop, send it briefly, then steer hard the other way and let go when it is round</dd><dt><kbd>Q</kbd>+<kbd>E</kbd></dt><dd>Dark slide</dd><dt><kbd>Space</kbd></dt><dd>Legs out to land soft. On Pro it also brakes your turn: rolls and spins do not stop by themselves</dd></dl>
       <h3>On the beach</h3>
       <dl><dt><kbd>W</kbd> <kbd>S</kbd></dt><dd>Walk and run, step back</dd><dt><kbd>A</kbd> <kbd>D</kbd></dt><dd>Turn</dd><dt><kbd>Space</kbd></dt><dd>Jump. In the air, tap <kbd>W</kbd> or <kbd>S</kbd> to flip and <kbd>A</kbd> or <kbd>D</kbd> to spin</dd><dt><kbd>Q</kbd> <kbd>E</kbd> <kbd>F</kbd></dt><dd>Hold in the air to tuck, star or dive</dd><dt><kbd>G</kbd></dt><dd>Land the kite and put the board down, or pick them up again</dd><dt><kbd>E</kbd></dt><dd>Talk, high five, dance or play ball with someone near you, or climb the ladder. With nobody around and your gear down, dance anyway</dd><dt>Places to jump</dt><dd>The jetty and its platform, the trampoline, the rocks and the dune</dd></dl>
       <h3>Any time</h3>

@@ -53,6 +53,8 @@ export function judge(e, recent = []) {
     if (loopName) add(loopName, both ? 1500 : ladder(plain, [520, 420, 300, 100]) + ladder(mega, [800, 800, 900]));
   }
   if (down) add((down > 1 ? count(Math.min(down, 4)).toLowerCase() : '') + 'downloop', ladder(down, [240, 120, 60]));
+  // unhooked and stretched out behind the bar: a raley, with a front roll in it an S-bend
+  if (j.unhooked && j.free > .45) { const s = rolls === 1 && front; if (s) { const i = tags.findIndex(t => /front roll$/.test(t)); tags.splice(i, 1); pts -= 260; } add(s ? 'S-bend' : 'raley', s ? 1700 : 900); out.unhooked = true; }
   if (contra) add((contra > 1 ? count(contra).toLowerCase() : '') + 'contraloop', ladder(contra, [1150, 350]));
   if (j.passes) add((j.passes > 1 ? count(j.passes).toLowerCase() : '') + 'handle pass', ladder(j.passes, [1500, 1500, 500]));
   // how extreme the best loop was: the lower the kite dives and the harder it pulls, the more it is worth
@@ -74,7 +76,7 @@ export function judge(e, recent = []) {
   const base = 60 * j.peak + 4 * j.peak * j.peak + 45 * e.air;
   const combo = 1 + .14 * Math.min(3, Math.max(0, tags.length - 1 - (held.length > 1))), same = kind(name), repeats = recent.filter(n => kind(n) === same).length, fresh = Math.max(.4, 1 - .2 * repeats);
   out.name = name; out.tags = tags; out.fresh = fresh;
-  out.score = e.why ? 0 : Math.round((base + pts) * combo * (.6 + .65 * e.quality) * fresh * (e.stumble ? .55 : 1) / 10) * 10;
+  out.score = e.why ? 0 : Math.round((base + pts) * combo * (.6 + .65 * e.quality) * fresh * (e.stumble ? .55 : 1) * (j.unhooked ? 1.3 : 1) / 10) * 10;
   out.stumble = !!e.stumble; out.land = e.why ? e.why : e.stumble ? 'Stumbled' : e.quality > .88 ? 'Butter' : e.quality > .7 ? 'Clean' : e.quality > .5 ? 'OK' : 'Sketchy';
   return out;
 }

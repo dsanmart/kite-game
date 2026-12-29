@@ -97,3 +97,7 @@ body.up #hint{left:28px;transform:none;top:96px;width:min(300px,34vw);text-align
 #slots{display:flex;gap:5px;justify-content:flex-end;margin-top:9px}#slots i{font-style:normal;font-size:16px;font-weight:600;font-variant-numeric:tabular-nums;min-width:50px;text-align:center;padding:3px 6px 4px;border-radius:5px;background:#14202c99}#slots i.on{background:var(--cream);color:var(--navy);text-shadow:none}
 @media(max-width:640px){body.up #hint{left:50%;transform:translateX(-50%);top:auto;width:calc(100% - 32px)}#slots i{min-width:0;font-size:13px}}
 body.level #hud #map #mapup{visibility:hidden}
+
+/* hooked in or not, tired arms, and the way to a lost board */
+#win #hk{text-anchor:middle;font-size:15px;opacity:0}#win.pro #hk{opacity:.85}#win.uh #hk{opacity:1;fill:var(--sun)}#win.tired #lf{opacity:1}#win.tired #bk{opacity:0}#win.weak #lf{fill:#ff6a3a}#win.weak #bw{fill:#ff8a5e}
+#tag{position:fixed;left:0;top:0;padding:4px 11px 6px;border-radius:7px;background:var(--cream);color:var(--navy);font-size:20px;font-weight:600;font-variant-numeric:tabular-nums;opacity:0;visibility:hidden;pointer-events:none}body.play #tag.on{opacity:1;visibility:visible}#tag i{position:absolute;left:50%;bottom:-9px;width:0;height:0;margin-left:-8px;border:8px solid transparent;border-top-color:var(--cream);border-bottom:0;transform-origin:50% -10px}

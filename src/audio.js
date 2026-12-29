@@ -59,6 +59,7 @@ export class Sound {
   foot(on, k) { const pan = (this.fs = -(this.fs || 1)) * .10; if (on === 'wood') { this.thump(R(150, 185), 88, .10, .30 * k); this.burst({ type: 'bandpass', f0: 1500, f1: 700, sweep: .05, q: 1.4, a: .002, d: .06, g: .16 * k, pan }); } else if (on === 'water') this.burst({ f0: 4200, f1: 900, sweep: .22, a: .012, d: .28, g: .26 * k, pan }); else { this.burst({ type: 'bandpass', f0: R(1500, 2100), f1: 800, sweep: .10, q: .7, a: .018, d: .12, g: .13 * k, pan }); this.burst({ f0: 260, f1: 110, sweep: .06, a: .004, d: .07, g: .20 * k, pan }); } }
   clap(at) { for (const d of [0, .007]) this.burst({ type: 'bandpass', f0: 1500, f1: 900, sweep: .03, q: 1.1, a: .001, d: .07, g: .9, at, delay: d }); }
   bop(at) { this.thump(330, 170, .11, .34, at, 9); this.burst({ type: 'bandpass', f0: 900, f1: 500, sweep: .04, q: 1, a: .002, d: .04, g: .15, at, ref: 9 }); }
+  knock(at) { this.thump(430, 240, .07, .30, at, 14); this.burst({ type: 'bandpass', f0: 1300, f1: 700, sweep: .03, q: 2, a: .001, d: .05, g: .30, at, ref: 14 }); }     // a board bobbing on the chop
   boing(k) { this.thump(120, 260 + 120 * k, .34, .34, null, 12, 'triangle'); }
   click() { this.burst({ type: 'bandpass', f0: 3600, f1: 2200, sweep: .02, q: 3, a: .001, d: .035, g: .45 }); this.thump(900, 520, .05, .10); }
   blow(k, at) { this.burst({ type: 'bandpass', f0: 420, f1: 1050, sweep: .25, q: .8, a: .12, d: 1.5, g: .55, at, ref: 45 }); }                    // a whale breathing out
