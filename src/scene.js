@@ -1,7 +1,7 @@
 // Builds the world and draws one frame of it from a state snapshot.
 import * as THREE from '../vendor/three.module.js';
 import { GLTFLoader } from '../vendor/GLTFLoader.js';
-import { SUN, SUN_COLOR, SKY, skyGLSL } from './render/common.js';
+import { SUN, SUN_COLOR, SKY, skyGLSL, setPhotos } from './render/common.js';
 import { DAYS } from './days.js';
 import { loadMotion } from './render/motion.js';
 import { Marks, buoyGeo } from './render/marks.js';
@@ -34,12 +34,12 @@ export async function loadAssets(onProgress = () => {}, style = 'sunset') {
   const base = new URL('../assets/', import.meta.url).href, jobs = [], T = {}; let done = 0; const tick = p => { jobs.push(p.then(x => { onProgress(++done / jobs.length); return x; })); };
   const tl = new THREE.TextureLoader(), tex = (n, srgb, flip) => tick(picture(tl, base + n).then(t => { t.flipY = flip; t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.anisotropy = 8; T[n] = t; }));
   const [skin, cloth] = STYLES[style] || STYLES.sunset, dress = (s, c) => [[s + '_color', true], [s + '_orm', false], [s + '_normal', false], [c + '_color', true], ...(s === 'wet' ? [['body_wrinkle', false]] : [])]; for (const [n, c] of dress(skin, cloth)) tex(n, c, false);
-  tex('gear_orm', false, false); tex('gear_normal', false, false); tex('hair', false, false); tex('kite_color', true, false); tex('board_color', true, false); tex('sky', false, true);
+  tex('gear_orm', false, false); tex('gear_normal', false, false); tex('hair', false, false); tex('kite_color', true, false); tex('board_color', true, false); tex('sky', false, true); tex('hills', false, false); tex('hills_normal', false, false); tex('hills_low', true, false);
   let rider, gear, anchors; const gl = new GLTFLoader(); const model = n => import(`../assets/${n}.glb.js`).then(m => { const t = atob(m.default.replace(/\s+/g, '')), b = new Uint8Array(t.length); for (let i = 0; i < t.length; i++) b[i] = t.charCodeAt(i); return gl.parseAsync(b.buffer, ''); }).then(unpack);
   tick(model('rider').then(g => rider = g)); tick(model('gear').then(g => gear = g)); tick(fetch(base + 'kite_anchors.json').then(r => r.json()).then(a => anchors = a));
   await Promise.all(jobs); const G = {}; gear.scene.traverse(o => { if (o.isMesh) G[o.name === 'deck' ? 'board' : o.name] = o.geometry; }); T.sky.wrapS = THREE.RepeatWrapping; T.sky.wrapT = THREE.ClampToEdgeWrapping; T.sky.needsUpdate = true;
   // what only the beach needs comes later: the people and all recorded movement. rest() starts it and resolves when it is there
-  const A = { T, rider, gear: G, anchors, crowd: null }; let more; A.rest = () => more ||= Promise.all([loadMotion(), ...['ana', 'mara', 'leo', 'tom'].map(n => Promise.all([model(n), picture(tl, base + 'skin_' + n)]).then(([g, t]) => { t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; g.skin = t; g.hair = T.hair; return [n, g]; }))]).then(([, ...p]) => { A.crowd = Object.fromEntries(p); return A.crowd; });
+  const A = { T, rider, gear: G, anchors, crowd: null }; let more; A.rest = () => more ||= Promise.all([Promise.all([loadMotion(), ...['hills_color', 'sand', 'grass', 'wood', 'thatch'].map(n => picture(tl, base + n).then(t => { t.flipY = false; t.colorSpace = n === 'hills_color' ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.anisotropy = 2; T[n] = t; }))]), ...['ana', 'mara', 'leo', 'tom'].map(n => Promise.all([model(n), picture(tl, base + 'skin_' + n)]).then(([g, t]) => { t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; g.skin = t; g.hair = T.hair; return [n, g]; }))]).then(([, ...p]) => { A.crowd = Object.fromEntries(p); return A.crowd; });
   // another outfit is fetched when it is first chosen
   A.wear = async s => { const [a, b] = STYLES[s]; await Promise.all(dress(a, b).filter(([n]) => !T[n]).map(([n, c]) => picture(tl, base + n).then(t => { t.flipY = false; t.colorSpace = c ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.anisotropy = 8; T[n] = t; }))); return [a, b]; };
   return A;
@@ -49,7 +49,7 @@ export class World {
     this.qName = qName; const q = this.q = QUALITY[qName], r = this.r = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: false, depth: false }); this.assets = assets;
     r.autoClear = true; r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap; r.setClearColor(0, 0); r.info.autoReset = false;
     const s = this.scene = new THREE.Scene(), { T, gear } = assets; this.cam = new THREE.PerspectiveCamera(60, 1, .12, 16000); this.rig = new CameraRig(this.cam);
-    SKY.uSky.value = T.sky; this.sky = new Sky(r, T.sky); s.environment = this.sky.env; s.environmentIntensity = .72; s.add(this.sky.mesh);
+    setPhotos(T); SKY.uSky.value = T.sky; this.sky = new Sky(r, T.sky); s.environment = this.sky.env; s.environmentIntensity = .72; s.add(this.sky.mesh);
     const sun = this.sun = new THREE.DirectionalLight(SUN_COLOR, 6.2); sun.castShadow = true; sun.shadow.mapSize.set(q.shadow, q.shadow); Object.assign(sun.shadow.camera, { left: -3.6, right: 3.6, top: 3.6, bottom: -3.6, near: 1, far: 125 }); sun.shadow.bias = -.0006; sun.shadow.normalBias = .012; sun.shadow.radius = 1.6; s.add(sun, sun.target);
     // light bouncing up off the bright water in front of the rider
     this.fill = new THREE.HemisphereLight(0x8fc4d8, 0x2f7f86, .34); s.add(this.fill);
@@ -85,7 +85,7 @@ export class World {
     k.wk = (k.wk || 0) + dt * f * (60 + 170 * hard) * this.spray.k; while (k.wk > 1) { k.wk--; const o = (.6 + 2.4 * hard) * (.4 + .8 * Math.random()), up = (.8 + 3.2 * hard) * (.3 + .8 * Math.random()), c = sp * (.2 + .25 * Math.random()), q = Math.random() * 1.0; if (Math.random() < .42) this.spray.puff.add(tail.x + T.x * q, tail.y, tail.z + T.z * q, side.x * o + T.x * c + r() * .3, up, side.z * o + T.z * c + r() * .3, .07 + .16 * hard * Math.random(), .35 + .4 * Math.random(), .75, 1.5, .5); else this.spray.drop.add(tail.x + T.x * q, tail.y, tail.z + T.z * q, side.x * o * 1.25 + T.x * c + r() * .6, up * 1.15, side.z * o * 1.25 + T.z * c + r() * .6, .004 + Math.random() * .010, .4 + Math.random() * .6, 1, 0, .4); }
     k.wd = (k.wd || 0) + sp * dt; while (k.wd > .2) { k.wd -= .2; const q = Math.random; for (const [a, l, w, v] of [[.10, .15, .10, .8], [-.55, .14 + .1 * r(), .16, .75], [-.8, .30 + .5 * hard * q(), .08 + .14 * q(), .7]]) { const x = b.x + T.x * (a - k.wd) + side.x * l, z = b.z + T.z * (a - k.wd) + side.z * l, g = this.ocean.toGrid(this.waves, x, z, t); this.ocean.stamp(g[0], g[1], w, v); } }
   }
-  async addPeople(crowd) { this.beach.addCrowd(crowd); this.meet(); await this.warm(); }
+  async addPeople(crowd) { setPhotos(this.assets.T); this.beach.addCrowd(crowd); this.meet(); await this.warm(); }
   // for a computer that struggles: 0 everything, 1 less spray and slower shadows, 2 no other kiters and fewer people, 3 as little as possible
   ease(n) { this.easy = n; this.spray.k = this.q.sprayRate * [1, .6, .45, .3][n]; if (this.others) this.others.group.visible = n < 2; this.beach.most = [99, 99, 8, 5][n]; }
   // floating marks: the one you started from and, in the lesson, the one to reach
@@ -130,7 +130,7 @@ export class World {
     const cam = this.cam, pel = this.rider.pel; this.kite.lines.u.uPx.value = 2 * Math.tan(cam.fov * Math.PI / 360) / this.post.h;
     this.sun.target.position.copy(pel); this.sun.position.copy(pel).addScaledVector(SUN, 40); this.sun.target.updateMatrixWorld(); this.sun.updateMatrixWorld();
     if (this.rain?.visible) { this.rainU.uT.value = S.t % 1000; if (dt > 0 && this.lastCam) this.rainU.uRel.value.lerp(cam.position.clone().sub(this.lastCam).multiplyScalar(1 / dt).clampLength(0, 25), .2); (this.lastCam ||= new V3()).copy(cam.position); if (dt > 0 && Math.random() < dt * 1.6) this.post.splash(1); }
-    if (dt > 0) { this.push = 0; this.boardWater(S, dt); const w = this.ocean.u.uWs.value; w.x += (Math.min(1.25, this.push ? .45 + .9 * this.push : 0) - w.x) * (1 - Math.exp(-dt * (this.push ? 12 : 4))); } this.spray.update(dt, o.wind ?? 14, S.sy, cam.position, pel); this.others?.update(dt, S.t, waves, S.pos); for (const b of this.buoys || []) { const s = waves.at(b.x, b.z, S.t, {}), n = new V3(s.n.x * 1.6 + .10, s.n.y, s.n.z * 1.6).normalize(); b.m.position.set(b.x, s.y, b.z); b.m.quaternion.setFromUnitVectors(new V3(0, 1, 0), n); }
+    if (dt > 0) { this.push = 0; this.boardWater(S, dt); const w = this.ocean.u.uWs.value; w.x += (Math.min(1.25, this.push ? .45 + .9 * this.push : 0) - w.x) * (1 - Math.exp(-dt * (this.push ? 12 : 4))); } this.spray.update(dt, o.wind ?? 14, S.sy, cam.position, pel); this.others?.update(dt, S.t, waves, S.pos, S.mode === 'walk'); for (const b of this.buoys || []) { const s = waves.at(b.x, b.z, S.t, {}), n = new V3(s.n.x * 1.6 + .10, s.n.y, s.n.z * 1.6).normalize(); b.m.position.set(b.x, s.y, b.z); b.m.quaternion.setFromUnitVectors(new V3(0, 1, 0), n); }
     this.ocean.update(S.t, dt, pel, cam.position); this.shore.update(S.t, cam.position); this.beach.update(S, dt, cam.position); this.marks.update(S, waves, S.t); this.life.update(S, waves, this.cam, Math.min(dt, .05));
     const sh = this.r.shadowMap; sh.autoUpdate = !this.easy; if (this.easy && (this.fr = (this.fr || 0) + 1) % (this.easy + 1) === 0) sh.needsUpdate = true; this.sun.shadow.updateMatrices(this.sun); const sc = this.sun.shadow.camera; this.ocean.u.uShadowM.value.multiplyMatrices(sc.projectionMatrix, sc.matrixWorldInverse); this.ocean.u.uShadow.value = this.sun.shadow.map?.depthTexture || null;
     this.post.rad = (S.mode === 'ride' ? .004 : S.mode === 'air' ? .005 : .0015) * sm(6, 15, Math.hypot(S.speed, S.vel.y)) * this.post.blur; this.post.render(this.scene, cam, Math.max(dt, .001), pel, from(S.kp), S.t);

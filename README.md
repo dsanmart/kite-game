@@ -146,6 +146,9 @@ Every jump is named and scored from what your body and the kite really did.
 - **Kite moves are animated in Blender** as key poses for each phase of a trick. Hands stay on the bar and feet in the straps while the physics decides the rest.
 - **He looks like a person.** Real skin and sculpted muscles that tighten when they work. His face strains, gasps and grins. A thousand locks of hair catch the light strand by strand.
 - **The rider has style.** Three outfits, and loose hair, a cap or a helmet. Hair and shorts move with the wind you ride into. On a calm stretch one hand comes off the bar, and a good landing gets a celebration.
+- **You are not alone out there.** Eight other kiters, each with their own body, clothes and kite, edge, carve round, jump, grab and sometimes crash.
+- **Rain made the hills.** Thousands of simulated drops carved the valleys, then photos of real grass, rock and dry earth went on by slope and shelter.
+- **The sea meets the sand.** Small waves steepen, curl and break, run up the beach in tongues and leave a mirror behind.
 - **The rider gets wet.** Skin, hair and suit shine when you come out of the sea, then dry on the beach.
 - **Every sound is made in code.** Wind, lines, board, steps, thunder and the radio at the bar all have a place, so you hear where the kite is. There is optional music that grows with your jumps. Turn it up in the settings.
 - **Models, textures and skies are made by scripts in this repository.** The body starts from the MakeHuman base mesh.
@@ -175,7 +178,7 @@ node test/play.cjs /tmp free
 node tools/media.cjs jump whale
 ```
 
-Other scenarios: `learn` `heat` `map` `beach` `cue` `camera` `views` `menu` `live` `turns` `jetty` `people` `gear` `ball` `goals` `days` `newtricks` `sealife` `phone` `quality` `sound` `style` `flow` `window`. `node test/sound.cjs /tmp/sound` records each kind of sound and measures it. After rebuilding a model or a texture, run `node tools/pack-models.mjs` and `python tools/pack-textures.py`.
+Other scenarios: `learn` `heat` `map` `beach` `cue` `camera` `views` `menu` `live` `turns` `jetty` `people` `gear` `ball` `goals` `days` `newtricks` `sealife` `phone` `quality` `sound` `style` `flow` `window` `kiters`. `node test/sound.cjs /tmp/sound` records each kind of sound and measures it. After rebuilding a model or a texture, run `node tools/pack-models.mjs` and `python tools/pack-textures.py`.
 
 ## Credits
 

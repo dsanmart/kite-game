@@ -1,0 +1,38 @@
+// What grows behind the beach: grass on the dunes, bushes and umbrella pines on the first slopes. They repeat along the coast and follow you.
+import * as THREE from '../../vendor/three.module.js';
+import { skyGLSL, shoreGLSL, PERIOD } from './common.js';
+const rnd = s => { const x = Math.sin(s * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); }, P = PERIOD.toFixed(1);
+export const PLANTS = { low: [260, 500], medium: [800, 1800], high: [1500, 3400] };
+export function plants(u, landGLSL, [nb, ng]) {
+  const group = new THREE.Group(), inst = (pos, idx, n, make) => { const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); const a = new Float32Array(n * 4); for (let i = 0; i < n; i++) a.set(make(i), i * 4); g.setAttribute('a', new THREE.InstancedBufferAttribute(a, 4)); g.instanceCount = n; return g; };
+  const add = (g, vs, fs) => { const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, uniforms: u, side: THREE.DoubleSide, vertexShader: vs, fragmentShader: fs })); m.frustumCulled = false; group.add(m); return m; };
+  const light = `vec3 lit(vec3 alb, vec3 N, float ao){ float nl = clamp(dot(N, SUN) * .8 + .2, 0., 1.); return alb * (skyLod(vec3(0., 1., 0.), 7.) * .72 * ao * (.6 + .4 * N.y) + SUNC * nl * 3.4 * ao); }`;
+  // bushes and pines: cards that face you, with the shape and the leaves worked out per pixel. a: metres inland, along the coast, size, dice
+  add(inst([-1, 0, 0, 1, 0, 0, 1, 1, 0, -1, 1, 0], [0, 1, 2, 0, 2, 3], nb, i => { const pine = i % 9 === 0, r = rnd(i + .3); return [pine ? 105 + 330 * r * r : 66 + 420 * Math.pow(r, 1.7), rnd(i + 7.7) * 2048, pine ? 4.2 + 3.2 * rnd(i + 3) : 1.0 + 1.9 * rnd(i + 3) ** 2, (pine ? 1 : 0) + rnd(i + 5) * .98]; }),
+    `in vec4 a; uniform vec2 uCam; out vec2 vC; out vec3 vP; flat out vec4 vA; flat out vec3 vR; ${shoreGLSL} ${landGLSL}
+    void main(){ float z = a.y + 2048. * floor((uCam.y - a.y) / 2048. + .5), d = a.x, zz = mod(z, ${P}), dn = exp(-pow((zz - 900.) / 380., 2.)); float keep = step(.36 + dn * .5, vz(vec2(d, zz) / 46., ${(PERIOD / 46).toFixed(4)}) + .25 * a.w * step(a.w, 1.) + .3 * step(1., a.w)); vec3 b = vec3(shoreLine(z) + d, 0., z); if (keep > .5) b.y = land(d, zz) - .12;
+      vec3 to = cameraPosition - b; float far = length(to); vec3 r = normalize(vec3(to.z, 0., -to.x)); float s = a.z * keep * smoothstep(1250., 1000., far), h = a.w > 1. ? 1.75 : 1.05; vP = b + r * position.x * s + vec3(0., position.y * s * h, 0.); vC = vec2(position.x, position.y); vA = a; vR = r; gl_Position = projectionMatrix * viewMatrix * vec4(vP, 1.); if (keep < .5) gl_Position = vec4(2., 2., 2., 1.); }`,
+    `precision highp float; in vec2 vC; in vec3 vP; flat in vec4 vA; flat in vec3 vR; layout(location=0) out vec4 o; ${skyGLSL} ${light}
+    float hh(vec2 p){ p = fract(p * vec2(.1031, .1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.y * 7.13); } float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(hh(i), hh(i + vec2(1,0)), f.x), mix(hh(i + vec2(0,1)), hh(i + 1.), f.x), f.y); }
+    // height of the leaves above the card: lumps of three sizes
+    float leaf(vec2 p, float k){ vec2 q = p * vA.z; return .30 * vn(q * 1.7 + k) + .20 * vn(q * 5. + k) + .16 * vn(q * 15. + k); }
+    void main(){ float seed = fract(vA.w) * 97., px = fwidth(vC.y); vec2 p = vec2(vC.x, vC.y); float D, trunk = 0.;
+      if (vA.w > 1.) { float ph = clamp((p.y - .62) / .38, 0., 1.), bend = .12 * sin(seed) * p.y * p.y; p.x -= bend; float under = p.y - (.60 + .08 * p.x * p.x + .05 * vn(vec2(p.x * 5., seed))), top = .985 - .30 * pow(abs(p.x) / .98, 2.6) - p.y; D = min(under * 4.5, top * 3.2) + (leaf(p * vec2(1., 1.7), seed) - .40) * .55; float w = .030 + .02 * (1. - p.y); trunk = step(abs(p.x - .02 * sin(p.y * 7. + seed)), w) * step(p.y, .72); float br = step(abs(abs(p.x) - (p.y - .46) * 1.5), .018) * step(.46, p.y) * step(p.y, .70); trunk = max(trunk, br); }
+      else { vec2 q = (p - vec2(0., .36)) / vec2(.86, .58); D = 1. - length(q) + (leaf(p, seed) - .38) * .95; D = min(D, .6); }
+      if (D < .02 && trunk < .5) discard;
+      float e = max(.02, px * 1.5), h0 = leaf(p, seed), gx = leaf(p + vec2(e, 0.), seed) - h0, gy = leaf(p + vec2(0., e), seed) - h0; vec3 F = normalize(cross(vR, vec3(0., 1., 0.))); if (dot(F, cameraPosition - vP) < 0.) F = -F; vec2 c = vA.w > 1. ? vec2(p.x * .7, (p.y - .66) * 3.4) : vec2(p.x, (p.y - .30) * 1.7); vec3 N = normalize(vR * (c.x - gx / e * .16) + vec3(0., c.y + .25 - gy / e * .16, 0.) + F * .55);
+      float tone = fract(seed * 1.7), ao = smoothstep(-.15, .75, vA.w > 1. ? (p.y - .52) * 3. : p.y * 1.4) * .75 + .25; ao *= .45 + 1.1 * h0 / .5; vec3 alb = vA.w > 1. ? mix(vec3(.030, .052, .017), vec3(.062, .080, .024), tone) : mix(vec3(.040, .052, .022), mix(vec3(.105, .098, .046), vec3(.075, .088, .058), step(.6, tone)), tone); alb *= .7 + .7 * vn(p * vA.z * 22. + seed);
+      if (D < .02) { alb = vec3(.115, .075, .050) * (.6 + .7 * vn(vec2(p.x * 60., p.y * 14.))); N = normalize(vR * (p.x * 14.) + F); ao = .75; }
+      vec3 col = lit(alb, N, ao), V = vP - cameraPosition; float dist = length(V); o = vec4(applyHaze(col, V / dist, dist, .00013), 1.); }`);
+  // marram grass: tufts of bent blades, thick on the dune and thin along the top of the beach. a: inland, along, height, dice
+  const bp = [], bi = []; for (let k = 0; k < 9; k++) { const i = bp.length / 3; bp.push(k, 0, -1, k, 0, 1, k, .55, -.7, k, .55, .7, k, 1, 0); bi.push(i, i + 1, i + 2, i + 1, i + 3, i + 2, i + 2, i + 3, i + 4); }
+  add(inst(bp, bi, ng, i => [38 + 46 * rnd(i + .9), rnd(i + 2.2) * 168, .55 + .5 * rnd(i + 4), rnd(i + 6)]),
+    `in vec4 a; uniform vec2 uCam; uniform float uTime; out vec3 vP; out vec3 vN; out float vH; out float vK; ${shoreGLSL} ${landGLSL}
+    void main(){ float z = a.y + 168. * floor((uCam.y - a.y) / 168. + .5), d = a.x, zz = mod(z, ${P}), po = mod(zz - 170. + 512., 1024.) - 512.; float du = exp(-pow((po - 62.) / 21., 2.)) * smoothstep(43., 50., d), top = smoothstep(46., 62., d) * .60, cl = vz(vec2(d, zz) / 4., 1024.); float want = max(du * .95, top) * smoothstep(.30, .62, cl); want *= 1. - step(5., po) * step(po, 21.) * step(d, 46.); float dist = abs(z - uCam.y);
+      if (want < a.w) { gl_Position = vec4(2., 2., 2., 1.); return; } vec3 b = vec3(shoreLine(z) + d, land(d, zz) - .03, z); float k = position.x, r = fract(sin(k * 12.98 + a.w * 78.2) * 43758.5), ang = k * .698 + a.w * 40., lean = .18 + .55 * r, H = a.z * (.6 + .5 * fract(r * 7.7)) * smoothstep(84., 66., dist), t = position.y; vec3 out_ = vec3(cos(ang), 0., sin(ang)); float gust = .5 + .5 * sin(uTime * 2.3 - z * .35 + d * .4) * sin(uTime * 1.1 + z * .13);
+      vec3 p = b + out_ * (.03 + .24 * fract(r * 5.3) + lean * t * t * H) + vec3((.22 + .20 * gust) * t * t * H + .02 * sin(uTime * 9. + k * 2. + a.w * 30.) * t, H * t * (1. - .22 * lean * t), 0.); float w = max(.0055, distance(p, cameraPosition) * .00075) * (1. - .5 * t); vec3 sd = normalize(cross(p - cameraPosition, vec3(0., 1., 0.)));
+      vP = p + sd * position.z * w; vN = normalize(vec3(out_.x, .9, out_.z)); vH = t; vK = fract(r * 3.3 + a.w); gl_Position = projectionMatrix * viewMatrix * vec4(vP, 1.); }`,
+    `precision highp float; in vec3 vP; in vec3 vN; in float vH; in float vK; layout(location=0) out vec4 o; ${skyGLSL} ${light}
+    void main(){ vec3 alb = mix(vec3(.13, .15, .055), vec3(.36, .29, .13), clamp(vK * .8 + vH * .35, 0., 1.)); vec3 V = vP - cameraPosition; float dist = length(V); vec3 c = lit(alb, normalize(vN), .35 + .65 * vH); c += alb * SUNC * pow(max(dot(V / dist, SUN), 0.), 6.) * 1.6 * vH; o = vec4(applyHaze(c, V / dist, dist, .00013), 1.); }`);
+  return group;
+}

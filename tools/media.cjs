@@ -32,9 +32,11 @@ const SCENES = {
   bar: { still: 1, w: 960, h: 540, q: 'high', prep: 'hud(0);foot(9,21,.9);fast(2.4)', cam: '()=>[[m.shoreLine(c+6)+22,2.6,c+4.5],[m.shoreLine(c+12)+32,2.1,c+11.2],34]' },
   jetty: { still: 1, w: 960, h: 540, q: 'high', prep: 'hud(0);foot(3.2,-28.5,Math.PI,1);fast(.8)', cam: '()=>[[m.shoreLine(c)-46,3.6,c+17],[m.shoreLine(c)-24,3.2,c+1],50]' },
 };
-(async () => {
+const serve = () => http.createServer((q, s) => { let u = decodeURIComponent(q.url.split('?')[0]); if (u === '/') u = '/index.html'; const f = path.join(root, u); if (!f.startsWith(root)) { s.writeHead(403); return s.end(); } fs.readFile(f, (e, d) => { if (e) { s.writeHead(404); return s.end(); } s.writeHead(200, { 'content-type': T[u.split('.').pop()] || 'application/octet-stream' }); s.end(d); }); }).listen(0);
+module.exports = { PAGE, JUMP, SCENES, serve, root };
+if (require.main === module) (async () => {
   const names = process.argv.slice(2); if (!names.length) return console.log(Object.keys(SCENES).join(' ')); fs.mkdirSync(out, { recursive: true });
-  const srv = http.createServer((q, s) => { let u = decodeURIComponent(q.url.split('?')[0]); if (u === '/') u = '/index.html'; const f = path.join(root, u); if (!f.startsWith(root)) { s.writeHead(403); return s.end(); } fs.readFile(f, (e, d) => { if (e) { s.writeHead(404); return s.end(); } s.writeHead(200, { 'content-type': T[u.split('.').pop()] || 'application/octet-stream' }); s.end(d); }); }).listen(0);
+  const srv = serve();
   const b = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
   for (const n of names) {
     const c = SCENES[n], W = c.w || 480, H = c.h || 270, p = await b.newPage({ viewport: { width: W, height: H } }), err = []; p.on('pageerror', e => err.push(e.message)); await p.addInitScript(q => { window.__fixed = 1; localStorage.setItem('levante-1', JSON.stringify({ v: 2, set: { qual: q } })); }, c.q || process.env.Q || 'medium');
