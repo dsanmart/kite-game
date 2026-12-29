@@ -23,7 +23,7 @@ kbd{font:600 .86em/1 var(--f);display:inline;padding:.24em .5em .28em;border:1.5
 #win text{fill:#fff;font:600 14.5px/1 var(--f)}#win text.r{text-anchor:end}#win .t12{text-anchor:middle;font-size:11px;opacity:.75}#win .tr{fill:#14202c80;stroke:#ffffff73;stroke-width:.8}#win{--p:#b9d3de}#win[data-p="2"]{--p:#7fe0a8}#win[data-p="3"]{--p:var(--sun)}#win[data-p="4"]{--p:#ff6a3a}#win .on{fill:var(--p)}#win #pw{font-size:23px;fill:var(--p)}#win #bk{fill:#fff}
 #win #lf{fill:var(--sun);opacity:0}#win.load #lf{opacity:1}#win.load #bk{opacity:0}#win.now #bw,#win.now #bl{fill:var(--sun)}#win.now #dot{fill:var(--sun)}
 #win #cueArc{stroke:var(--sun);stroke-width:5;opacity:0;transition:opacity .15s}#win.cue #cueArc{opacity:1}
-#cue{position:absolute;left:50%;bottom:calc(var(--w) * .75 + 18px);transform:translateX(-50%);font-size:22px;font-weight:600;color:var(--sun);opacity:0;transition:opacity .15s;white-space:nowrap}#cue.on{opacity:1}
+#cue{position:absolute;right:calc(50% + var(--w) / 2 + 12px);bottom:128px;font-size:24px;line-height:1.1;font-weight:600;color:var(--sun);opacity:0;transition:opacity .15s;white-space:nowrap}#cue::after{content:'to land soft';display:block;font-size:17px}#cue.r{right:auto;left:calc(50% + var(--w) / 2 + 12px)}#cue.on{opacity:1}
 #pops{position:absolute;left:28px;bottom:26px;display:flex;flex-direction:column-reverse;gap:10px;max-width:min(calc(50vw - var(--w) / 2 - 44px),560px)}
 .pop{animation:in .35s cubic-bezier(.2,.9,.3,1)}.pop.out{opacity:0;transition:opacity .5s}
 #hud .pop b{display:block;font-size:34px;line-height:1.08;font-weight:600}#hud .pop span{margin:0;font-size:18px}
@@ -90,3 +90,10 @@ body.free #win{visibility:hidden}body.free #act{bottom:64px}
 #phone{display:none}body.phone>:not(#phone):not(script){display:none!important}body.phone{overflow:auto}
 body.phone #phone{position:fixed;inset:0;display:flex;align-items:flex-end;padding:28px 24px max(36px,env(safe-area-inset-bottom));background:linear-gradient(#14202c00 30%,#14202ce6 78%),url(../assets/share.jpg) 46% 50%/cover no-repeat #14202c}
 #phone h1{font-size:clamp(60px,20vw,110px);line-height:.95}#phone p{font-size:21px;margin:12px 0 22px;max-width:30ch;text-wrap:pretty}#phone button{background:var(--coral);color:#fff}
+
+/* in the air the lesson moves aside, so that you can see where you are going */
+body.up #hint{left:28px;transform:none;top:96px;width:min(300px,34vw);text-align:left}
+#next{font-size:17px;margin-top:8px;color:var(--sun);max-width:230px;margin-left:auto}#next:empty,#slots:empty{display:none}
+#slots{display:flex;gap:5px;justify-content:flex-end;margin-top:9px}#slots i{font-style:normal;font-size:16px;font-weight:600;font-variant-numeric:tabular-nums;min-width:50px;text-align:center;padding:3px 6px 4px;border-radius:5px;background:#14202c99}#slots i.on{background:var(--cream);color:var(--navy);text-shadow:none}
+@media(max-width:640px){body.up #hint{left:50%;transform:translateX(-50%);top:auto;width:calc(100% - 32px)}#slots i{min-width:0;font-size:13px}}
+body.level #hud #map #mapup{visibility:hidden}

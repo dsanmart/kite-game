@@ -6,12 +6,12 @@ import { Kite } from './kite.js';
 import { assistSteer } from './assist.js';
 import { TurnWatch } from './turns.js';
 import { ground, shoreLine, WALK, deck, pierAt, PIER, inTramp, solid, below, lagoon } from './spot.js';
-const G = 9.81, TAU = Math.PI * 2, M = 84, SUB = 1 / 240, STAND = .96, LONG = 2 * Math.PI / 16, KNEE = .26, BIG = 1.3, DRIFT = 2.4, DRIFT0 = .55, KEEP = .12, WIND = 3.4;
+const G = 9.81, TAU = Math.PI * 2, M = 84, SUB = 1 / 240, STAND = .96, LONG = 2 * Math.PI / 16, KNEE = .26, BIG = 1.3, DRIFT = 2.4, DRIFT0 = .55, KEEP = .12, WIND = 3.4, SET = .35;
 export const emptyInput = () => ({ steer: 0, sheet: .5, turn: 0, edge: 0, load: false, grabF: false, grabB: false, off: false, pass: false });
 
 export class Sim {
   constructor(o = {}) {
-    this.opt = { knots: 30, kite: 9, waves: 1, gust: 1, pro: false, ...o };
+    this.opt = { knots: 30, kite: 9, waves: 1, gust: 1, pro: false, school: false, ...o };
     this.waves = new Waves(this.opt.waves); this.wind = new Wind(this.opt.knots, this.opt.gust); this.kite = new Kite(this.opt.kite);
     this.t = 0; this.acc = 0; this.events = []; this.reset();
   }
@@ -48,14 +48,15 @@ export class Sim {
     // ---- the bar: hands move fast but not instantly
     const leap = this.mode === 'leap', walk = this.mode === 'walk' || leap; let raw = this.pass ? 0 : clamp(inp.steer, -1, 1) * (walk ? .45 : 1); const side = Math.sign(this.fwd.z) || -1; if (Math.abs(raw) > .62) this.moveT = this.t; if (Math.abs(raw) > .1) this.steerT = this.t;
     // Rookie, on the water: look half a second ahead, and level the kite at the edge of the window instead of letting it be steered into the sea
-    const low = !pro && !inp.load && !k.down && (this.mode === 'ride' || (air && this.why !== 'pop' && this.clear < 2)), soon = k.clock + clamp(dot(k.vel, V(0, -k.n.z, k.n.y)) / k.L, -3, 3) * .5, caught = low && Math.abs(soon) > 1.0 && raw * soon >= 0;
+    const low = !pro && !inp.load && !k.down && (this.mode === 'ride' || (air && this.why !== 'pop' && this.clear < 2)), soon = k.clock + clamp(dot(k.vel, V(0, -k.n.z, k.n.y)) / k.L, -3, 3) * .5, caught = low && Math.abs(soon) > 1.0 && raw * soon >= 0,
+      drift = !pro && air && !k.down && Math.abs(raw) < .55 && Math.abs(soon) > .95 && Math.abs(this.wound || 0) < 1.6;   // in the air with the bar a little off the middle: nobody means to fly it into the sea
     // a gentle turn round: stop the kite fairly high on the new side, so the lines stay tight, and only then dive it for power
     const crossed = low && this.mode === 'ride' && this.t - (this.moveT ?? -9) > .8 && this.t - (this.turnT ?? -9) > 5 && k.clock * side < .1 && soon * side < -.45 && raw * side < 0;
-    if (caught) { raw = 0; this.park = Math.sign(soon) * .92; } else if (crossed) { raw = 0; this.park = -side * .45; }
+    if (caught || drift) { raw = 0; this.park = Math.sign(soon) * (drift ? .7 : .92); } else if (crossed) { raw = 0; this.park = -side * .45; }
     // Rookie, just turned round and short of speed: the kite dives and climbs for power on the new side, unless you clearly steer it back
     const fresh = !pro && this.mode === 'ride' && !inp.load && this.t - (this.turnT ?? -9) < 5 && this.speed < 6.5; if (fresh && raw * side > -.35) raw = 0;
     // cruising or moving the kite gently: a rider lets the bar out in a gust instead of being plucked off the water. A hard send still lifts
-    const cruise = this.mode === 'ride' && !pro && !inp.load && this.t - (this.moveT ?? -9) > .8; this.spill = approach(this.spill || 0, cruise ? Math.max(clamp((this.lift + 260) / 700, 0, 1), Math.abs(raw) > .08 ? .85 * smooth(1.1, .5, Math.abs(k.clock)) * smooth(3.5, 7, this.speed) : 0) : 0, cruise ? 9 : 9, dt);
+    const cruise = this.mode === 'ride' && !pro && !inp.load && (this.opt.school || this.t - (this.moveT ?? -9) > .8); this.spill = approach(this.spill || 0, cruise ? Math.max(clamp((this.lift + 260) / 700, 0, 1), Math.abs(raw) > .08 ? .85 * smooth(1.1, .5, Math.abs(k.clock)) * smooth(3.5, 7, this.speed) : 0) : 0, cruise ? 9 : 9, dt);
     this.sheet = approach(this.sheet, clamp(inp.sheet, 0, 1) * (1 - .85 * this.spill) * (walk ? .2 : 1), 14, dt);
     const sent = air && this.t - (this.sentT ?? -9) < this.t - this.airStart.t + 1.6;   // did the rider send the kite for this jump?
     if (Math.abs(raw) > .1) { this.park = clamp(k.clock + clamp(dot(k.vel, V(0, -k.n.z, k.n.y)) / k.L, -1.5, 1.5) * .18, -1.22, 1.22); if (Math.abs(raw) > .3) this.sentT = this.t; }
@@ -129,7 +130,7 @@ export class Sim {
   rideForces(F, s, inp, dt) {
     const f = this.fwd, r = V(-f.z, 0, f.x), pro = this.opt.pro;    // r = the rider's right-hand side of travel
     const vf = dot(this.vel, f), vr = dot(this.vel, r), sp = Math.max(0, vf), side = Math.sign(f.z) || -1;
-    const dig = clamp(inp.edge, 0, 1), flat = clamp(-inp.edge, 0, 1), loading = inp.load ? 1 : 0;
+    const dig = clamp(inp.edge, 0, 1) * (pro || inp.load ? 1 : smooth(4, 6.5, sp)), flat = clamp(-inp.edge, 0, 1), loading = inp.load ? 1 : 0;
     this.edge = approach(this.edge, clamp(.5 + .5 * Math.max(dig, loading * .8) - .42 * flat + .2 * Math.abs(inp.turn), .06, 1), 7, dt);
     // carving. Right turn = +heading; "upwind" is the turn away from +X
     let turn = clamp(inp.turn, -1, 1) * (1.15 + .5 * smooth(2, 9, sp));
@@ -160,7 +161,7 @@ export class Sim {
     const dugIn = loading * smooth(2, 6, sp) * (420 + 1550 * smooth(.08, .5, this.load) * (1 - slipOut));   // a loaded edge stays in the water over chop, so the pull builds until you let go
     const grip = Math.max(hold, legs) + dugIn;
     // the board leaves the water for three reasons only: a pop, a kite that lifts more than you weigh, or a really big wave
-    this.lift = approach(this.lift, this.kite.tension * this.kite.n.y - M * G * 1.04, 14, dt); const calm = !pro && !inp.load && this.t - (this.moveT ?? -9) > .8 ? 1700 : 0;   // moved gently, the kite does not take you with it
+    this.lift = approach(this.lift, this.kite.tension * this.kite.n.y - M * G * 1.04, 14, dt); const calm = !pro && !inp.load && (this.opt.school || this.t - (this.moveT ?? -9) > .8) ? (this.opt.school ? 9000 : 1700) : 0;   // moved gently, the kite does not take you with it. In the first steps of the lesson it never does
     this.free = this.lift > grip * .9 + calm;
     N = clamp(N, this.free ? -grip : -9000, 5200); this.support = N; F.y += N;
     // load and pop
@@ -168,7 +169,8 @@ export class Sim {
     if (inp.load) this.load = Math.min(1, this.load + dt * (.55 + .75 * tense));
     else if (this.load > .08) {
       const slope = clamp(this.surfRise(s), -1.2, 2);                // popping off the face of a wave helps
-      const pop = this.load * (1.4 + 2.0 * tense + .06 * sp) + Math.max(0, slope) * .5;
+      const late = (this.kite.clock * side - .36) / .2, timing = pro ? lerp(.42, 1.06, Math.exp(-late * late)) : 1;   // Pro: the best moment is short, just before the kite reaches 12
+      const pop = this.load * (1.4 + 2.0 * tense + .06 * sp) * timing + Math.max(0, slope) * .5;
       this.vel.y = Math.max(this.vel.y, this.surfRise(s)) + pop; this.pos.y = Math.max(this.pos.y, s.y + STAND) + .06; this.why = 'pop'; this.takeoff(pop);
     } else this.load = 0;
     return F;
@@ -203,14 +205,15 @@ export class Sim {
     else {
       // let go of the key and the body finishes the turn it is in; Pro leaves far more of that to you
       const ahead = this.roll + this.rollV * .22, goal = Math.round(ahead / TAU) * TAU;
-      const pull = pro ? (tta < .7 ? 3 : 1.6) : (tta < 1.3 ? 11 : 6);
-      const want = clamp((goal - this.roll) * pull, -6.5, 6.5); this.rollV = approach(this.rollV, want, pro ? 2.5 : 7, dt);
+      const off = goal - this.roll, want = clamp(off * (tta < 1.3 ? 11 : 6), -6.5, 6.5);
+      // Pro: what you have thrown keeps turning. Legs out (Space) brakes it, and once you are nearly straight and slow you hold yourself there
+      if (!pro) this.rollV = approach(this.rollV, want, 7, dt); else if (Math.abs(off) < SET && Math.abs(this.rollV) < 1.8) this.rollV = approach(this.rollV, clamp(off * 4, -4, 4), 6, dt); else this.rollV *= Math.exp(-dt * (inp.load ? 3.2 : .2));
     }
     this.roll += this.rollV * dt;
     if (yawIn) this.yawV = approach(this.yawV, yawIn * 5.2, 5, dt);
     else {
-      const goal = Math.round((this.yaw + this.yawV * .15) / Math.PI) * Math.PI, pull = pro ? 2.2 : 6;
-      this.yawV = approach(this.yawV, clamp((goal - this.yaw) * pull, -6, 6), pro ? 3 : 7, dt);
+      const off = Math.round((this.yaw + this.yawV * .15) / Math.PI) * Math.PI - this.yaw;
+      if (!pro) this.yawV = approach(this.yawV, clamp(off * 6, -6, 6), 7, dt); else if (Math.abs(off) < .5 && Math.abs(this.yawV) < 2.2) this.yawV = approach(this.yawV, clamp(off * 4, -4, 4), 6, dt); else this.yawV *= Math.exp(-dt * (inp.load ? 3.2 : .3));
     }
     // unhooked, Pro only: a full turn under the bar while it goes round behind your back
     if (pro && inp.pass && !this.pass && !this.passHeld && !grabbing && this.jump.peak > 2.5) { this.pass = 1e-4; this.passDir = inp.turn ? Math.sign(inp.turn) : this.airStart.side; } this.passHeld = !!inp.pass;
@@ -234,13 +237,13 @@ export class Sim {
   // running notes about this jump, read by tricks.js
   track(dt) {
     const j = this.jump, k = this.kite, d = k.yawRate * dt;
-    j.peak = Math.max(j.peak, this.height);
+    j.peak = Math.max(j.peak, this.height); if (this.vel.y < -1.2) j.fell = true;
     if (d * j.acc < 0) { j.rev += d; if (Math.abs(j.rev) > 1.0) { j.acc = j.rev; j.rev = 0; this.loopStart(j); } } else { if (Math.abs(j.acc) < .1) this.loopStart(j); j.acc += d + j.rev; j.rev = 0; }
     j.minEl = Math.min(j.minEl, k.elevation); j.loopT = Math.max(j.loopT, k.tension); j.loopH = Math.max(j.loopH, this.height);
-    if (!j.mid && Math.abs(j.acc) > 1.4) { j.mid = true; j.loopClock = k.clock || .01; }   // which side it turned on tells a downloop from a heliloop
+    if (!j.mid && Math.abs(j.acc) > 1.4) { j.mid = true; j.loopClock = k.clock || .01; } if (!j.half && Math.abs(j.acc) > 2.8) { j.half = true; j.loopUp = !j.fell; }   // which side it turned on tells a downloop from a heliloop
     if (Math.abs(j.acc) > 5.3) {
       const dir = Math.sign(j.acc);
-      j.loops.push({ dir, minEl: j.minEl, h: j.loopH, heli: dir === -Math.sign(j.loopClock), t: this.t, pull: j.loopT }); this.emit('loop', { n: j.loops.length });
+      j.loops.push({ dir, minEl: j.minEl, h: j.loopH, heli: dir === -Math.sign(j.loopClock), t: this.t, pull: j.loopT, up: j.loopUp });   // up: it started before you began to fall this.emit('loop', { n: j.loops.length });
       j.acc = -.98 * dir; j.rev = 0; const keep = j.acc; this.loopStart(j); j.acc = keep;
     }
     const u = below(this.pos.x, this.pos.z); if (u && this.pos.y - STAND > .4) { (j.over ||= {})[u] = 1; }
@@ -248,7 +251,7 @@ export class Sim {
     if (this.boardOff > .9) j.off += dt; if (this.oneFoot) j.foot += dt;
     if (this.slide > .8 && this.height < 5) j.dark += dt;
   }
-  loopStart(j) { j.mid = false; j.minEl = 9; j.loopT = 0; j.loopH = this.height; j.loopClock = this.kite.clock || .01; }
+  loopStart(j) { j.mid = j.half = false; j.minEl = 9; j.loopT = 0; j.loopH = this.height; j.loopClock = this.kite.clock || .01; }
   // which way to dive the kite for a soft landing: -1 left, 1 right, 0 nothing to do yet
   landingCue() {
     if (this.mode !== 'air' || this.jump.peak < 2.5 || this.vel.y > -1.5 || this.timeToWater() > 1.7) return 0;

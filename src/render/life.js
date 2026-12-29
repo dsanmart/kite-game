@@ -16,7 +16,18 @@ const NAMES = ['ana', 'leo', 'mara', 'tom'];
 // how sun-tanned: multiplies the skin picture of each body
 const TINT = [['#ffffff', '#f2dccb', '#d9b79c', '#b98f70'], ['#ffffff', '#ffd9bd', '#e0b392', '#ffeadb'], ['#ffffff', '#e2bfa6', '#c79a7c'], ['#ffffff', '#f0d6c2', '#e3b897']];
 
+// the same body with far fewer triangles, for people more than a few steps away: corners closer than two centimetres become one
+const lighter = g => g.userData.far ||= (() => {
+  const p = g.attributes.position, c = g.attributes.color, at = new Map(), to = new Uint32Array(p.count), I = g.index.array, out = [], q = 1 / .026; for (let i = 0; i < p.count; i++) { const k = `${Math.round(p.getX(i) * q)},${Math.round(p.getY(i) * q)},${Math.round(p.getZ(i) * q)},${c ? Math.round(c.getW(i) * 8) : 0}`; if (!at.has(k)) at.set(k, i); to[i] = at.get(k); }
+  for (let i = 0; i < I.length; i += 3) { const a = to[I[i]], b = to[I[i + 1]], d = to[I[i + 2]]; if (a !== b && b !== d && a !== d) out.push(a, b, d); }
+  const f = new THREE.BufferGeometry(); for (const n in g.attributes) f.setAttribute(n, g.attributes[n]); f.setIndex(out); f.boundingSphere = g.boundingSphere; return f;
+})();
 export class Person extends RiderModel {
+  // hair: loose locks or not. full: every triangle, or the light version
+  detail(hair, full) {
+    if (this.hairOn !== hair) { this.hairOn = hair; for (const m of this.meshes) if (m.name === 'locks') m.visible = hair && !m.userData.never; }
+    if (this.full !== full) { this.full = full; for (const m of this.meshes) if (m.name !== 'locks') { m.userData.near ||= m.geometry; m.geometry = full ? m.userData.near : lighter(m.userData.near); } }
+  }
   constructor(g) {
     super({ scene: clone(g.scene), userData: g.userData }); this.pat = { value: 0 }; const pat = this.pat; this.pal = { value: Array.from({ length: 8 }, () => new THREE.Color(1, 1, 1)) }; const pal = this.pal;
     const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .72, map: g.skin }); m.onBeforeCompile = s => { s.uniforms.pal = pal; s.uniforms.uPat = pat; sunOn(s, 'skin'); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vRest;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvRest = position;');
@@ -164,7 +175,7 @@ export class Beach {
     this.tick++; if (t > this.next || t < this.next - 2) {                                    // who is worth showing: the nearest ones of each kind
       this.next = t + .4; const foot = S.mode === 'walk' || S.mode === 'leap'; for (const f of folk) f.d = Math.min(Math.hypot(f.x - cam.x, f.z - cam.z), foot ? Math.hypot(f.x - me.x, f.z - me.z) : 999) * (this.live.has(f.key) ? .8 : 1) - (f.kind === 'ball' ? 6 : 0) - (f.st?.act ? 9 : 0); folk.sort((a, b) => a.d - b.d); const want = new Set(), left = NAMES.map((_, k) => this.free[k].length + [...this.live.values()].filter(x => x.kind === k).length); for (const f of folk) if (f.d < 240 && left[f.m] > 0 && want.size < (this.most ?? 99)) { left[f.m]--; want.add(f.key); }
       for (const [k, x] of this.live) if (!want.has(k)) { x.group.visible = false; this.free[x.kind].push(x); this.live.delete(k); } for (const f of folk) if (want.has(f.key) && !this.live.has(f.key)) { const x = this.free[f.m].pop(); if (!x) continue; x.wear(f); x.group.visible = true; this.live.set(f.key, x); } }
-    let i = 0; for (const f of folk) { const x = this.live.get(f.key); if (!x) continue; i++; const d = Math.hypot(f.x - cam.x, f.z - cam.z), dm = Math.hypot(f.x - me.x, f.z - me.z), every = d < 45 ? 1 : d < 110 ? 3 : 6; x.dt = (x.dt || 0) + dt; x.group.visible = d > .9; { const near = d < 14; if (x.nearHair !== near) { x.nearHair = near; for (const m of x.meshes) if (m.name === 'locks') m.visible = near; } }
+    let i = 0; for (const f of folk) { const x = this.live.get(f.key); if (!x) continue; i++; const d = Math.hypot(f.x - cam.x, f.z - cam.z), dm = Math.hypot(f.x - me.x, f.z - me.z), every = d < 45 ? 1 : d < 110 ? 3 : 6; x.dt = (x.dt || 0) + dt; x.group.visible = d > .9; x.detail(d < 14, d < 20);
       const show = S.mode === 'air' && S.clear > 3 && dm < 260 || S.mode === 'leap' && dm < 60 || dm < 11; f.look = f.see || (show && f.kind !== 'lie' && f.kind !== 'swim' ? me : null); { const film = S.mode === 'air' && S.clear > 5 && dm < 230 && (f.kind === 'stand' || f.kind === 'talk') && h(f.seed, 12) < .5 && !/^dance/.test(f.clip || ''); if (film) f.filmT = t + 1.6; if (film || t < f.filmT && f.filmT < t + 2) { if (!f.filming) { f.filming = true; f.clip1 = f.clip; f.clip = 'film'; } f.yaw1 ??= f.yaw; f.yaw = Math.atan2(me.z - f.z, me.x - f.x); } else if (f.filming) { f.filming = false; f.clip = f.clip1; f.yaw = f.yaw1; f.yaw1 = null; } } f.cheer = t - this.cheerT < 2.6 && t >= this.cheerT + h(f.seed, 2) * .5 && dm < 170; if ((this.tick + i) % every === 0 || x.fresh !== f.key) { x.fresh = f.key; x.pose(f, t, Math.min(.12, x.dt)); x.dt = 0; }
       const low = f.kind === 'sit' && !f.up; f.kind === 'lie' ? 0 : shade(f.x, f.y + .015, f.z, low ? .8 : .62, low ? .85 : 1.75); }
     { const f = folk.find(x => x.flies); this.flyer(f && this.live.has(f.key) ? f : null, t); }

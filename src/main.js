@@ -1,6 +1,6 @@
 // Game flow: menu, lesson, free ride, heat, pause, replay. The simulation, the picture and the sound live in their own files.
 import { Sim, emptyInput } from './sim/rider.js';
-import { judge, judgeTurn, judgeLeap, ground } from './sim/tricks.js';
+import { judge, judgeTurn, judgeLeap, ground, heat, kind, HEAT } from './sim/tricks.js';
 import { World, loadAssets, QUALITY, STYLES } from './scene.js';
 import { Input } from './input.js';
 import { snap } from './state.js';
@@ -20,25 +20,30 @@ const calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
 const saved = store.load(), set = { sens: 1, wind: 30, kite: 9, wave: 1, vol: .8, music: 0, qual: 'auto', blur: !calm, shake: !calm, level: 'rookie', day: 'levante', style: 'sunset', head: 'hair', ...saved.set }, best = { jump: 0, heat: 0, trick: 0, trickName: '', ...saved.best };
 if (saved.set && !saved.v && set.qual === 'medium') set.qual = 'auto';   // before there was an automatic setting
 if (!QUALITY[set.qual]) set.qual = 'auto'; if (!QUALITY[set.auto]) set.auto = guess(); const level = () => set.qual === 'auto' ? set.auto : set.qual; const keep = () => store.save({ set, best, v: 2 });
-const goals = new Goals(best, w => { keep(); hud.pop(`Challenge done: ${w[1]}`, `${goals.count} of ${GOALS.length}`); sound.tone(659, .5, .05); sound.tone(988, .6, .04, .1); });
+const goals = new Goals(best, w => { keep(); goal(); hud.pop(`Challenge done: ${w[1]}`, `${goals.count} of ${GOALS.length}`); sound.tone(659, .5, .05); sound.tone(988, .6, .04, .1); });
 const input = new Input(), hud = new Hud(), sound = new Sound(), social = new Social(goals, sound), replay = new Replay(), map = new MiniMap(), log = new TrickLog(map);
 let world, sim, tut = null, tips = null, logFrom = 'play', path = [], screen = 'menu', from = 'menu', g = { mode: 'menu', score: 0, timer: null, tricks: [], names: [] }, view = 'chase', S = null, last = 0, res = 1, slow = 0, frames = 0, spent = 0, pilotT = 0, trickN = 0, viewT = 0;
 const fail = t => { $('err').textContent = t; $('err').classList.add('on'); };
 
 function show(name) { screen = name; for (const id of ['menu', 'pause', 'result', 'log']) $(id).classList.toggle('on', id === name); document.body.classList.toggle('play', name === 'play'); hud.show(name === 'play'); $('rec').classList.toggle('on', name === 'replay'); if (name !== 'play') $('hint').classList.remove('on'); else if ($('hint').dataset.t) $('hint').classList.add('on'); if (name === 'pause') $('bGo').focus(); if (name === 'log') $('bLog2').focus(); if (name === 'play') { input.calm(); input.over = false; document.activeElement?.blur?.(); } }
+// the lesson always has the wind, the kite and the help it was made for, whatever the menu says
+const LESSON = { day: 'levante', wind: 30, kite: 9, wave: 1, gust: 1, pro: false }, now = () => { const pro = set.level === 'pro', d = DAYS[set.day]; return g.mode === 'learn' ? LESSON : { day: set.day, wind: set.wind, kite: set.kite, wave: set.wave, gust: pro ? d.gustPro : d.gust, pro }; };
 function apply() {
-  if (world.dayId !== set.day) world.setDay(set.day).catch(() => { set.day = 'levante'; pickDay(); });
-  input.sens = set.sens; sound.vol = set.vol; sound.music = set.music; sim.configure({ knots: set.wind, kite: set.kite, waves: set.wave, pro: set.level === 'pro', gust: DAYS[set.day].gust }); world.ocean.setWaves(sim.waves, set.wind); world.kite.resize(set.kite); world.post.blur = set.blur ? 1 : 0; world.rig.shakeOn = set.shake;
+  const n = now(); if (world.dayId !== n.day) world.setDay(n.day).catch(() => { set.day = 'levante'; pickDay(); });
+  input.sens = set.sens; sound.vol = set.vol; sound.music = set.music; sim.configure({ knots: n.wind, kite: n.kite, waves: n.wave, pro: n.pro, gust: n.gust }); world.ocean.setWaves(sim.waves, n.wind); world.kite.resize(n.kite); world.post.blur = set.blur ? 1 : 0; world.rig.shakeOn = set.shake;
 }
 const buoys = target => world.setBuoys([{ ...map.start, color: 0xea5a2d }, ...(target ? [{ ...target, color: 0xf6b73c, size: 1.7 }] : [])]);
-function begin(mode) {
+function begin(mode, step = 0) {
   const from = { x: mode === 'heat' ? -450 : 0, z: 0 };
   sound.start(); g = { mode, score: 0, timer: mode === 'heat' ? 180 : null, tricks: [], names: [], over: 0 }; apply(); sim.reset(from.x, from.z + 16); sim.drain(); map.reset(from); buoys(); path.length = 0; replay.clear(); view = 'chase'; world.rig.view = 'chase'; world.rig.reset(); world.rider.reset(); world.post.first = true; hud.trail.length = 0; hud.pops.replaceChildren(); hud.hint(''); social.reset();
-  tut = mode === 'learn' ? new Tutorial(hud, sound, b => { map.buoy = b; buoys(b); }) : null; tips = mode === 'learn' ? null : new Tips(hud); if (mode === 'heat') hud.pop('Three minutes', 'Your best three tricks count'); show('play');
+  tut = mode === 'learn' ? new Tutorial(hud, sound, b => { map.buoy = b; buoys(b); }, step) : null; tips = mode === 'learn' ? null : new Tips(hud); if (tut) tut.over = () => { tips = new Tips(hud); tips.until = S.t + 9; goal(); }; if (mode === 'heat') hud.pop('Three minutes', 'Your best five tricks count, all different'); slots(); goal(); show('play');
 }
-function menu() { g = { mode: 'menu', score: 0, timer: null, tricks: [], names: [] }; tut = null; hud.hint(''); pilotT = 0; sim.configure({ pro: false }); sim.reset(-120, sim.pos.z); world.rider.reset(); world.rig.reset(); view = 'chase'; world.post.first = true; labels(); show('menu'); }
-function labels() { $('bestJump').textContent = best.jump ? `Highest jump ${best.jump.toFixed(1)} m` : 'No clock, no crowd'; $('bestHeat').textContent = best.heat ? `Best heat ${best.heat.toLocaleString('en-GB')} points` : 'Three minutes, best three tricks count'; }
-function pause(first) { if (screen === 'play' || first) { from = first ? 'menu' : 'play'; $('ptitle').textContent = first ? 'Controls and settings' : 'Paused'; $('bGo').textContent = first ? 'Done' : 'Continue'; for (const b of ['bRe', 'bRep', 'bLog', 'bMenu']) $(b).hidden = !!first; $('bRep').disabled = !replay.can; show('pause'); } }
+// what to try next, and in a heat the five tricks that count so far
+function goal() { const n = goals.next; hud.next(n && (g.mode === 'free' || tut?.done) ? n[1] : ''); }
+function slots() { $('slots').replaceChildren(...(g.mode === 'heat' ? Array.from({ length: HEAT }, (_, i) => { const t = heat(g.tricks).top[i], e = document.createElement('i'); e.className = t ? 'on' : ''; e.textContent = t ? t.score.toLocaleString('en-GB') : '–'; return e; }) : [])); }
+function menu() { g = { mode: 'menu', score: 0, timer: null, tricks: [], names: [] }; tut = null; hud.hint(''); hud.next(''); $('slots').replaceChildren(); pilotT = 0; apply(); sim.configure({ pro: false, school: false }); sim.reset(-120, sim.pos.z); world.rider.reset(); world.rig.reset(); view = 'chase'; world.post.first = true; labels(); show('menu'); }
+function labels() { $('bestJump').textContent = best.jump ? `Highest jump ${best.jump.toFixed(1)} m` : 'No clock, no crowd'; $('bestHeat').textContent = best.heat ? `Best heat ${best.heat.toLocaleString('en-GB')} points` : 'Three minutes, best five tricks count'; }
+function pause(first) { if (screen === 'play' || first) { from = first ? 'menu' : 'play'; $('ptitle').textContent = first ? 'Controls and settings' : 'Paused'; $('bGo').textContent = first ? 'Done' : 'Continue'; for (const b of ['bRe', 'bRep', 'bLog', 'bMenu']) $(b).hidden = !!first; $('bRep').disabled = !replay.can; $('bSkip').hidden = !!first || !tut || tut.done; show('pause'); } }
 const resume = () => { apply(); if (from === 'menu') sim.configure({ pro: false }); show(from); };
 function openLog() { if (screen === 'log') return closeLog(); if (screen !== 'play' && !(screen === 'pause' && from === 'play')) return; if (screen === 'play' && path.length) { sim.park = path[0]; } logFrom = screen; show('log'); log.show(S); $('goaln').textContent = `${goals.count} of ${GOALS.length}`; $('goals').replaceChildren(...GOALS.map(([id, name, how]) => { const li = document.createElement('li'), b = document.createElement('b'), p = document.createElement('span'); li.className = goals.has(id) ? 'ok' : ''; b.textContent = name; p.textContent = goals.has(id) ? 'Done' : how; li.append(b, p); return li; })); }
 function closeLog() { show(logFrom); }
@@ -52,20 +57,28 @@ function events(list) {
     noise(e);
     if (screen !== 'play') continue;
     if (e.type === 'land' || (e.type === 'crash' && e.jump)) {
-      const r = judge(e, g.names), up = e.t - e.air; goals.jump(r); if (e.air > 1.2) replay.mark(up, e.t); if (!r.crash && r.height > 7) world.beach.applaud(S.t);
+      const r = judge(e, g.names), up = e.t - e.air, how = advice(r.crash ? r.why : e.stumble, e); goals.jump(r); if (e.air > 1.2) replay.mark(up, e.t); if (!r.crash && r.height > 7) world.beach.applaud(S.t);
       if (r.crash ? r.height > 1.2 || r.air > 1 : r.counts && r.height > 1.3) log.add(r, S, map.start, e.t);
-      if (r.crash) { if (r.height > 1.2 || r.air > 1) hud.pop(r.why, `${r.name}, ${r.height.toFixed(1)} m`, 'bad'); }
+      if (r.crash) hud.pop(r.why, how || `${r.name}, ${r.height.toFixed(1)} m`, 'bad');
       else if (r.counts && r.height > 1.3) {
         g.score += r.score; g.names.push(r.name); if (g.names.length > 6) g.names.shift(); g.tricks.push(r); const pb = r.height > best.jump && r.height > 3; if (pb) best.jump = r.height; if (r.score > best.trick) { best.trick = r.score; best.trickName = r.name; } keep();
-        hud.pop(`${r.name}  +${r.score.toLocaleString('en-GB')}`, `${r.height.toFixed(1)} m, ${r.air.toFixed(1)} s, ${r.stumble ? 'stumbled on landing' : r.land.toLowerCase() + ' landing'}${pb ? '. Your highest yet' : ''}`); sound.tone(523, .4, .045); if (!r.stumble) { const big = pb || r.height > 9 || r.score > 1200; sim.cheer = { k: big ? 'claim' : ['pump', 'arms', 'shaka'][g.tricks.length % 3], t: sim.t + .5 }; } if (r.score > 1500) sound.tone(784, .6, .045, .08);
-        if (g.mode === 'heat') { const top = [...g.tricks].sort((a, b) => b.score - a.score).slice(0, 3); g.score = top.reduce((s, x) => s + x.score, 0); }
+        hud.pop(`${r.name}  +${r.score.toLocaleString('en-GB')}`, `${r.height.toFixed(1)} m, ${r.air.toFixed(1)} s, ${r.stumble ? 'stumbled. ' + how : r.land.toLowerCase() + ' landing'}${pb ? '. Your highest yet' : ''}`); sound.tone(523, .4, .045); if (!r.stumble) { const big = pb || r.height > 9 || r.score > 1200; sim.cheer = { k: big ? 'claim' : ['pump', 'arms', 'shaka'][g.tricks.length % 3], t: sim.t + .5 }; } if (r.score > 1500) sound.tone(784, .6, .045, .08);
+        if (g.mode === 'heat') count(r);
       }
       tut?.event(e, r.crash ? null : r);
     } else if (e.type === 'turn') turned(e); else if (e.type === 'splash' || e.type === 'hopland') leapt(e);
-    else if (e.type === 'crash') hud.pop(e.why, 'Shake it off', 'bad');
-    else if (e.type === 'kitedown') hud.pop('Kite in the water', set.level === 'pro' ? 'Hold the bar hard over to relaunch' : 'It will relaunch in a moment', 'bad');
+    else if (e.type === 'crash') hud.pop(e.why, advice(e.why, e), 'bad');
+    else if (e.type === 'sink') hud.pop('Too slow, you sank', set.level === 'pro' && g.mode !== 'learn' ? 'Dive the kite to get going again' : hud.words('Let go of [S] and pull the mouse towards you').replace(/[[\]]/g, ''), 'bad');
+    else if (e.type === 'kitedown') hud.pop('Kite in the water', now().pro ? 'Hold the bar hard over to relaunch' : 'It will relaunch in a moment', 'bad');
   }
 }
+// one thing to do better next time
+function advice(why, e) {
+  const roll = (e.roll || 0) > 0 ? 'W' : 'S', pad = input.pad, k = { W: pad ? 'the stick' : 'W', S: pad ? 'the stick' : 'S', F: pad ? 'Y' : 'F', Space: pad ? 'A' : 'Space', X: pad ? 'LB' : 'X' };
+  if (/^Hit/.test(why)) return 'Give it more room, or jump over it'; return { 'Over-rotated': `Let go of ${k[roll]} sooner`, 'Under-rotated': `Hold ${k[roll]} a little longer`, 'Landed sideways': 'Finish the spin so the board points where you go', 'Landed too hard': `Send the kite forward and hold ${k.Space} before you touch down`, 'Board still off': `Let go of ${k.F} earlier`, 'Dropped the bar': `Tap ${k.X} higher up, it takes a second to go round`, 'Fell over': 'Finish the turn before your feet are down' }[why] || '';
+}
+// the heat: a new trick only helps if it is one of your best five, and different from the others
+function count(r) { const h = heat(g.tricks); g.score = h.total; slots(); if (!r.crash && r.score && !h.top.includes(r) && h.top.some(t => (t.kind === 'turn' ? 'turn' : kind(t.name)) === (r.kind === 'turn' ? 'turn' : kind(r.name)))) hud.pop('Same trick, not better', 'Try a different one: five kinds count'); }
 // what each event sounds like
 function noise(e) {
   const t = e.type, ground = S.dry ? S.deck ? 'wood' : 'sand' : 'water';
@@ -74,7 +87,7 @@ function noise(e) {
   else if (t === 'gear') { sound.click(); sound.thump(120, 60, .16, .25); } else if (t === 'kitedown') sound.hit(.6, 1, S.kp); else if (t === 'waterstart') sound.pop(.25); else if (t === 'wade' || t === 'sink') sound.hit(.25, 0);
 }
 // where the shore, the bar and the breakers are, for the sound
-function around() { const x = S.pos.x, z = S.pos.z, line = shoreLine(z) - x, bz = pierAt(z) + 13; return { shore: line, storm: set.day === 'storm', bar: { x: shoreLine(bz) + 36, y: 3, z: bz }, surf: .5 + .5 * Math.sin(12 * .19 + S.t * .75 + Math.sin(z * .035) * 2.2 + 1) }; }
+function around() { const x = S.pos.x, z = S.pos.z, line = shoreLine(z) - x, bz = pierAt(z) + 13; return { shore: line, storm: now().day === 'storm', bar: { x: shoreLine(bz) + 36, y: 3, z: bz }, surf: .5 + .5 * Math.sin(12 * .19 + S.t * .75 + Math.sin(z * .035) * 2.2 + 1) }; }
 // tricks on your own two feet, off the sand or off the jetty
 function leapt(e) {
   const r = judgeLeap(e, g.names); if (social.from) goals.leap(e, r, social.from); if (!r.counts) return; if (g.mode === 'heat') r.score = 0; if (e.water || r.score > 400) world.beach.applaud(S.t); if (e.air > .9) replay.mark(e.t - e.air, e.t); log.add(r, S, map.start, e.t); g.score += r.score; g.names.push(r.name); if (g.names.length > 6) g.names.shift();
@@ -84,13 +97,13 @@ function leapt(e) {
 function turned(e) {
   const jump = log.since(e.t - e.secs, map.start), lost = ground(Math.round(e.down)), secs = e.secs.toFixed(1) + ' s'; if (!e.ok && !e.meant && !jump?.tags?.some(t => /transition/i.test(t))) return;
   if (jump) { jump.turn = { ok: e.ok, why: e.why, down: Math.round(e.down), secs: e.secs }; if (e.ok) hud.pop('Transition made', `${lost}, ${secs}`); else if (!jump.crash) hud.pop('Transition failed', `${e.why}, ${lost}`, 'bad'); return; }
-  const r = judgeTurn(e, g.names); log.add(r, S, map.start, e.t); if (!e.ok) return hud.pop('Transition failed', `${e.why}, ${lost}`, 'bad');
-  g.names.push(r.name); if (g.names.length > 6) g.names.shift(); g.tricks.push(r); g.score = g.mode === 'heat' ? [...g.tricks].sort((a, b) => b.score - a.score).slice(0, 3).reduce((s, x) => s + x.score, 0) : g.score + r.score;
+  const r = judgeTurn(e, g.names); log.add(r, S, map.start, e.t); if (e.ok) goals.turn(Math.round(e.down)); if (!e.ok) return hud.pop('Transition failed', `${e.why}, ${lost}`, 'bad');
+  g.names.push(r.name); if (g.names.length > 6) g.names.shift(); g.tricks.push(r); if (g.mode === 'heat') count(r); else g.score += r.score;
   hud.pop(`Transition  +${r.score.toLocaleString('en-GB')}`, `${lost}, ${secs}`); sound.tone(523, .4, .04);
 }
 function heatOver() {
-  const top = [...g.tricks].sort((a, b) => b.score - a.score).slice(0, 3), total = top.reduce((s, r) => s + r.score, 0), pb = total > best.heat; if (pb) best.heat = total; keep();
-  $('rTotal').textContent = total.toLocaleString('en-GB'); $('rBest').textContent = pb && total ? 'Your best heat yet' : best.heat ? `Best ${best.heat.toLocaleString('en-GB')}` : ''; $('rList').replaceChildren(...(top.length ? top : [{ name: 'No tricks landed this time', score: 0, none: 1 }]).map(r => { const li = document.createElement('li'), a = document.createElement('span'), b = document.createElement('b'); a.textContent = r.none ? r.name : r.kind === 'turn' ? `Transition, ${ground(r.turn.down)}` : `${r.name}, ${r.height.toFixed(1)} m`; b.textContent = r.none ? '' : r.score.toLocaleString('en-GB'); li.append(a, b); return li; }));
+  const { top, total, variety } = heat(g.tricks), pb = total > best.heat; if (pb) best.heat = total; keep();
+  $('rTotal').textContent = total.toLocaleString('en-GB'); $('rBest').textContent = pb && total ? 'Your best heat yet' : best.heat ? `Best ${best.heat.toLocaleString('en-GB')}` : ''; $('rList').replaceChildren(...(top.length ? [...top, ...(variety ? [{ name: 'Variety', score: variety, none: 2 }] : [])] : [{ name: 'No tricks landed this time', score: 0, none: 1 }]).map(r => { const li = document.createElement('li'), a = document.createElement('span'), b = document.createElement('b'); a.textContent = r.none ? r.name : r.kind === 'turn' ? `Transition, ${ground(r.turn.down)}` : `${r.name}, ${r.height.toFixed(1)} m`; b.textContent = r.none === 1 ? '' : r.score.toLocaleString('en-GB'); li.append(a, b); return li; }));
   g.mode = 'menu'; pilotT = 0; sim.configure({ pro: false }); show('result'); $('bAgain').focus();
 }
 // behind the menu the game plays itself
@@ -100,21 +113,28 @@ function pilot(dt) {
   Object.assign(pi, emptyInput(), { sheet: .5, edge: t < -1 ? 1 : 0 }); if (sim.mode === 'walk' || shoreLine(sim.pos.z) - sim.pos.x < 140) { sim.reset(-120, sim.pos.z); sim.drain(); world.rider.reset(); world.rig.reset(); world.post.first = true; } if (t > 0) { pi.load = t < .95 || (S?.mode === 'air' && S.vel.y < -2 && S.clear < 4); pi.edge = t < .95 ? 1 : 0; pi.steer = t > .5 && t < 1.15 ? -s : 0; pi.sheet = t < .8 ? .45 : 1; if (S?.mode === 'air' && S.clear > 3) { const k = trickN % 4; if (k === 0 && t > 1.9 && t < 2.7) pi.edge = 1; if (k === 1 && t > 2 && t < 4) pi.grabB = true; if (k === 2 && t > 2 && t < 3.6) pi.off = true; if (k === 3 && t > 1.8 && t < 2.6) pi.edge = -1; } }
   return pi;
 }
+// menus with a gamepad: the d-pad or the left stick moves, A chooses, B goes back
+function padMenu() {
+  const m = input.menu(); if (!m) return; const el = $(screen), can = el ? [...el.querySelectorAll('button,input,select')].filter(e => !e.disabled && e.offsetParent && (e.type !== 'radio' || e.checked)) : []; if (m === 'back') return input.on.Escape(); if (!can.length) return;
+  const at = can.indexOf(document.activeElement), e = can[at]; if (m === 'ok') { if (!e) can[0].focus(); else if (e.type === 'checkbox' || e.tagName === 'BUTTON') e.click(); return; }
+  if ((m === 'left' || m === 'right') && e && e.tagName !== 'BUTTON' && e.type !== 'checkbox') { const d = m === 'right' ? 1 : -1; if (e.type === 'range') { e.value = +e.value + d * +e.step; e.dispatchEvent(new Event('input')); } else if (e.type === 'radio') { const all = [...document.querySelectorAll(`[name=${e.name}]`)], r = all[(all.indexOf(e) + d + all.length) % all.length]; r.focus(); r.click(); } else { e.selectedIndex = (e.selectedIndex + d + e.length) % e.length; e.dispatchEvent(new Event('change')); } return; }
+  can[(at + (m === 'down' || m === 'right' ? 1 : -1) + can.length) % can.length].focus();
+}
 function tick(now) {
-  requestAnimationFrame(tick); if (window.__fixed) { last = now; return; } let dt = Math.min(.1, (now - last) / 1000 || .016); last = now; perf(dt);
-  if (screen === 'log' || (screen === 'pause' && from === 'play')) { sound.update(S, set.wind, false); return; }
+  requestAnimationFrame(tick); if (screen !== 'play' && screen !== 'replay') padMenu(); if (window.__fixed) { last = now; return; } let dt = Math.min(.1, (now - last) / 1000 || .016); last = now; perf(dt);
+  if (screen === 'log' || (screen === 'pause' && from === 'play')) { sound.update(S, now().wind, false); return; }
   gpu?.begin(); step(Math.min(dt, .05)); gpu?.end();
 }
 function step(dt) {
   if (screen === 'log') return;
   if (screen === 'replay') {
     const r = replay.step(dt); if (!r) return endReplay(); S = r.S; const c = replay.clip, f = (c.t - c.from) / (c.to - c.from), v = f < .30 ? 'chase' : f < .66 ? 'drone' : 'beach'; for (const e of r.ev) { world.event(e, S); noise(e); }
-    world.frame(S, r.dt, { view: v, wind: set.wind * .514 }); sound.update(S, set.wind, true, world.cam.matrixWorld.elements, around()); return;
+    world.frame(S, r.dt, { view: v, wind: now().wind * .514 }); sound.update(S, now().wind, true, world.cam.matrixWorld.elements, around()); return;
   }
-  const playing = screen === 'play', inp = playing ? input.read(dt) : pilot(dt); sim.step(dt, inp); S = snap(sim); const ev = sim.drain(); events(ev);
+  const playing = screen === 'play', inp = playing ? input.read(dt) : pilot(dt); sim.opt.school = !!tut?.school; if (playing && input.hold > .6) { input.hold = -9; return begin(g.mode, tut && !tut.done ? tut.i : 0); } sim.step(dt, inp); S = snap(sim); const ev = sim.drain(); events(ev);
   let v = view; if (!playing) { viewT += dt; v = ['chase', 'drone', 'beach'][Math.floor(viewT / 9) % 3]; } else { replay.push(S, ev); social.world = world; social.frame(S, sim, world.beach, dt); }
-  world.frame(S, dt, { view: v, wind: set.wind * .514, shift: screen === 'menu' && innerWidth > 800 ? .36 : 0 }); sound.update(S, set.wind, playing, world.cam.matrixWorld.elements, around());
-  if (playing) { g.help = set.level !== 'pro'; hud.frame(S, g); document.body.classList.toggle('free', !!S.gear); tut?.frame(S, inp, dt); if (!input.over) { path.push(sim.park); if (path.length > 45) path.shift(); } map.frame(S, { az: world.az, wind: set.wind * sim.wind.factor(S.pos.x, S.pos.z, S.t), others: world.others?.k, gear: S.gear, marks: log.all.filter(r => !r.crash && r.where === map.start) }, dt); if (g.help && g.mode === 'free') tips?.frame(S, map, dt); if (g.timer != null) { g.timer = Math.max(0, g.timer - dt); if (g.timer <= 10 && Math.ceil(g.timer) !== g.beep) { g.beep = Math.ceil(g.timer); if (g.beep) sound.tone(440, .15, .05); } if (!g.timer && (S.mode !== 'air' || (g.over += dt) > 9)) heatOver(); } }
+  world.frame(S, dt, { view: v, wind: now().wind * .514, shift: screen === 'menu' && innerWidth > 800 ? .36 : 0 }); sound.update(S, now().wind, playing, world.cam.matrixWorld.elements, around());
+  if (playing) { g.help = !now().pro; hud.pad = input.pad; hud.quietCue = !!tut && !tut.done; document.body.classList.toggle('level', !!tut && !tut.done && tut.i === 3); goals.ride(S, dt); hud.frame(S, g); document.body.classList.toggle('free', !!S.gear); tut?.frame(S, inp, dt); if (!input.over) { path.push(sim.park); if (path.length > 45) path.shift(); } map.frame(S, { az: world.az, wind: now().wind * sim.wind.factor(S.pos.x, S.pos.z, S.t), others: world.others?.k, gear: S.gear, marks: log.all.filter(r => !r.crash && r.where === map.start) }, dt); if (g.help && g.mode !== 'heat') tips?.frame(S, map, dt); if (g.timer != null) { g.timer = Math.max(0, g.timer - dt); if (g.timer <= 10 && Math.ceil(g.timer) !== g.beep) { g.beep = Math.ceil(g.timer); if (g.beep) sound.tone(440, .15, .05); } if (!g.timer && (S.mode !== 'air' || (g.over += dt) > 9)) heatOver(); } }
 }
 // keep it smooth: drop or raise the drawing resolution to hold about 60 frames a second
 let gpu, easy = 0, judge0 = null, judged = false;
@@ -152,8 +172,8 @@ for (const r of document.querySelectorAll('[name=day]')) r.addEventListener('cha
 if (!STYLES[set.style]) set.style = 'sunset'; if (!['hair', 'cap', 'helmet'].includes(set.head)) set.head = 'hair';
 for (const r of document.querySelectorAll('[name=style]')) { r.checked = r.value === set.style; r.addEventListener('change', () => { const w = set.style = r.value; keep(); assets.wear(w).then(l => { if (set.style !== w) return; assets.worn = w; world.rider.dress(...l, assets.T); world.warm(); }).catch(() => hud.pop('That outfit did not load', 'Try again in a moment', 'bad')); }); }
 for (const r of document.querySelectorAll('[name=head]')) { r.checked = r.value === set.head; r.addEventListener('change', () => { set.head = r.value; keep(); world.rider.head(set.head); }); }
-$('bLearn').onclick = () => begin('learn'); $('bFree').onclick = () => begin('free'); $('bHeat').onclick = $('bAgain').onclick = () => begin('heat'); $('bKeys').onclick = () => pause(true); $('bGo').onclick = resume; $('bRe').onclick = () => begin(g.mode); $('bRep').onclick = startReplay; $('bLog').onclick = $('map').onclick = openLog; $('bLog2').onclick = closeLog; $('map').tabIndex = -1; $('map').addEventListener('pointerenter', () => { input.over = true; if (path.length) sim.park = path[0]; }); $('map').addEventListener('pointerleave', () => { input.over = false; }); $('bMenu').onclick = $('bMenu2').onclick = menu;
-input.on = { KeyE: () => { if (screen === 'play') social.key(S); }, KeyG: () => { if (screen !== 'play') return; const no = social.gear(S); if (no) hud.pop(no === 'far' ? 'Your gear is further along' : 'Not here', no === 'far' ? 'It is marked on the map' : 'Go onto the dry sand first'); }, KeyX: () => { if (screen === 'play' && set.level !== 'pro' && S.mode === 'air' && S.clear > 2) hud.pop('Handle pass is a Pro trick', 'Choose Pro in the menu to unhook'); }, KeyT: openLog, KeyM: () => { if (screen === 'play') map.toggle(); }, Escape: () => { if (screen === 'log') closeLog(); else if (screen === 'play') pause(); else if (screen === 'pause') resume(); else if (screen === 'replay') endReplay(); }, blur: () => { if (screen === 'play') pause(); }, KeyC: () => { if (screen === 'play') { view = world.rig.cycle(); world.post.first = true; } }, KeyR: () => { if (screen === 'play') begin(g.mode); }, KeyV: () => { if (screen === 'play') startReplay(); } };
+$('bLearn').onclick = () => begin('learn'); $('bFree').onclick = () => begin('free'); $('bHeat').onclick = $('bAgain').onclick = () => begin('heat'); $('bKeys').onclick = () => pause(true); $('bGo').onclick = resume; $('bRe').onclick = () => begin(g.mode); $('bSkip').onclick = () => { tut?.next(); resume(); }; $('bRep').onclick = startReplay; $('bLog').onclick = $('map').onclick = openLog; $('bLog2').onclick = closeLog; $('map').tabIndex = -1; $('map').addEventListener('pointerenter', () => { input.over = true; if (path.length) sim.park = path[0]; }); $('map').addEventListener('pointerleave', () => { input.over = false; }); $('bMenu').onclick = $('bMenu2').onclick = menu;
+input.on = { KeyE: () => { if (screen === 'play') social.key(S); }, KeyG: () => { if (screen !== 'play') return; const no = social.gear(S); if (no) hud.pop(no === 'far' ? 'Your gear is further along' : 'Not here', no === 'far' ? 'It is marked on the map' : 'Go onto the dry sand first'); }, KeyX: () => { if (screen === 'play' && !now().pro && S.mode === 'air' && S.clear > 2) hud.pop('Handle pass is a Pro trick', 'Choose Pro in the menu to unhook'); }, KeyT: openLog, KeyM: () => { if (screen === 'play') map.toggle(); }, Escape: () => { if (screen === 'log') closeLog(); else if (screen === 'play') pause(); else if (screen === 'pause') resume(); else if (screen === 'replay') endReplay(); }, blur: () => { if (screen === 'play') pause(); }, KeyC: () => { if (screen === 'play') { view = world.rig.cycle(); world.post.first = true; } }, KeyR: () => { if (screen === 'play') hud.pop('Hold R to start again', ''); }, KeyN: () => { if (screen === 'play' && tut && !tut.done) tut.next(); }, PadB: () => { if (screen === 'play' && S.mode === 'walk') social.key(S); }, PadLB: () => { if (S?.mode === 'walk') input.on.KeyG(); else if (screen === 'play') input.on.KeyX(); }, KeyV: () => { if (screen === 'play') startReplay(); } };
 addEventListener('keydown', e => { if (screen === 'replay' && !e.repeat && e.code !== 'KeyV' && e.code !== 'Escape') endReplay(); }); addEventListener('pointerdown', () => { if (screen === 'replay') endReplay(); }); addEventListener('resize', () => { if (world) size(); if (screen === 'log') log.draw(); });
 document.addEventListener('visibilitychange', () => { if (document.hidden && screen === 'play') pause(); });
 

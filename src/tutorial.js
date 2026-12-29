@@ -1,24 +1,27 @@
 // The lesson, in the order a kite school teaches it: kite, power, course, upwind, turn, pop, jump, roll, loop.
 // Each step watches what you actually do and moves on when you have done it.
+const soft = S => S.cue ? `Coming down. Kite ${S.cue < 0 ? 'left' : 'right'}, and hold [Space] to land soft.` : S.vel.y < -1.5 && S.clear < 4 ? 'Hold [Space] to land soft.' : '';
 const send = S => S.clock > 0 ? 'left' : 'right', land = (h, t) => (e, r) => e.type === 'land' && r && r.height > h && (!t || r.tags.some(x => t.test(x)));
 export class Tutorial {
-  constructor(hud, sound, target) { this.hud = hud; this.sound = sound; this.target = target; this.i = 0; this.t = 0; this.a = {}; this.done = false; this.dir = 'left';
+  constructor(hud, sound, target, from = 0) { this.i0 = from; this.hud = hud; this.sound = sound; this.target = target; this.i = 0; this.t = 0; this.a = {}; this.done = false; this.dir = 'left';
     const aim = S => { if (S.mode === 'ride' && S.load < .05) this.dir = send(S); return S.mode === 'air'; };
     this.steps = [
       { text: () => 'You are riding. Your mouse is the bar: move it left and right and watch the kite follow.', test: (S, i, dt) => { const a = this.a; if (i.steer < -.25) a.l = (a.l || 0) + dt; if (i.steer > .25) a.r = (a.r || 0) + dt; return a.l > .15 && a.r > .15; } },
       { text: () => 'Pull the mouse towards you for power. Push it away to let the power out.', test: (S, i) => { if (i.sheet > .82) this.a.in = 1; if (i.sheet < .2) this.a.out = 1; return this.a.in && this.a.out; } },
       { text: () => 'Turn the board with [A] and [D]. Let go and it stays on that course.', test: (S, i, dt) => { const a = this.a; if (S.mode === 'ride' && Math.abs(i.turn) > .5) a.t = (a.t || 0) + dt; if (a.t > .3 && !i.turn && S.mode === 'ride') a.h = (a.h || 0) + dt; return a.h > 1.6; } },
-      { start: S => { const d = Math.sign(S.vel.z) || 1; this.b = { x: S.pos.x - 45, z: S.pos.z + d * 150 }; this.target(this.b); }, text: S => `The wind comes from the top of your map. Hold [S] to edge upwind until you are level with the yellow buoy${S.pos.x - this.b.x > 5 ? `: ${Math.ceil((S.pos.x - this.b.x) / 5) * 5} m to go` : ''}.`, test: S => S.pos.x < this.b.x + 2, end: () => this.target(null) },
+      { start: S => { const d = Math.sign(S.vel.z) || 1; this.b = { x: S.pos.x - 25, z: S.pos.z + d * 110 }; this.target(this.b); }, text: S => `The wind comes from the top of your map. Hold [S] to edge upwind until you are level with the yellow buoy${S.pos.x - this.b.x > 5 ? `: ${Math.ceil((S.pos.x - this.b.x) / 5) * 5} m to go` : ''}.`, test: S => S.pos.x < this.b.x + 2, end: () => this.target(null) },
       { start: S => { this.a.s = Math.sign(S.vel.z) || 1; this.dir = send(S); }, text: S => S.vel.z * this.a.s < 2 ? 'Good. Keep the kite on that side and you ride back the other way.' : `Now turn round. Move the mouse a little to the ${this.dir}: the kite goes over 12, the board stops, and you head back.`, test: (S, i, dt) => { if (S.mode === 'ride' && S.vel.z * this.a.s < -4) this.a.g = (this.a.g || 0) + dt; return this.a.g > .8; } },
       { text: () => 'Your first pop. Hold [Space], then let go: the board springs off the water.', ev: (e, r) => { if (e.type === 'land' && r && e.jump.peak > .5) return true; } },
-      { text: S => aim(S) ? 'Mouse back to the middle to float. Hold [Space] to land soft.' : `Now with the kite. Hold [Space] and [S], swing the mouse hard ${this.dir}, and let go of both just before the kite reaches 12.`, ev: land(4) },
-      { text: S => aim(S) ? 'Tap and hold [S] now for a back roll. Let go and you finish the turn.' : 'Jump like that again, then hold [S] in the air for a back roll.', ev: land(1, /roll/i) },
-      { text: S => aim(S) ? 'Hold the mouse hard over and keep it there until the kite has gone all the way round.' : 'Last one, a kiteloop. Jump high, then hold the mouse hard to one side.', ev: land(1, /loop/i) },
-    ]; }
-  next() { this.steps[this.i].end?.(); this.i++; this.t = 0; this.a = {}; this.b0 = false; this.sound.tone(660, .35, .05); this.sound.tone(880, .5, .05, .09); if (this.i >= this.steps.length) { this.done = true; this.hud.hint('That is all you need. Grabs are [Q] and [E], board‑off is [F]. Click the map to see your tricks.', ''); setTimeout(() => this.hud.hint(''), 8000); } }
+      { text: S => aim(S) ? soft(S) || 'You are flying. Mouse back to the middle and float.' : `Now with the kite. Hold [Space] and [S], swing the mouse hard ${this.dir}, and let go of both just before the kite reaches 12.`, ev: land(4) },
+      { text: S => aim(S) ? soft(S) || 'Tap and hold [S] now for a back roll. Let go and you finish the turn.' : 'Jump like that again, then hold [S] in the air for a back roll.', ev: land(1, /roll/i) },
+      { text: S => aim(S) ? soft(S) || 'Hold the mouse hard over and keep it there until the kite has gone all the way round.' : 'Last one, a kiteloop. Jump high, then hold the mouse hard to one side.', ev: land(1, /loop/i) },
+    ]; this.i = Math.min(this.i0, this.steps.length - 1); }
+  // until the first pop the kite cannot pluck you off the water by surprise
+  get school() { return !this.done && this.i < 5; }
+  next() { this.steps[this.i].end?.(); this.i++; this.t = 0; this.a = {}; this.b0 = false; this.sound.tone(660, .35, .05); this.sound.tone(880, .5, .05, .09); if (this.i >= this.steps.length) { this.done = true; this.hud.hint('That is all you need. You are free to ride. Your next goal is up on the right.', ''); setTimeout(() => this.hud.hint(''), 8000); this.over?.(); } }
   frame(S, inp, dt) {
     if (this.done) return; const s = this.steps[this.i]; if (!this.b0) { if (s.start && S.mode !== 'ride') return; this.b0 = true; s.start?.(S); } this.t += dt;
-    this.hud.hint(S.mode === 'walk' ? 'You reached the beach. Turn with [A] and [D], walk with [W], and go back into the water to carry on.' : s.text(S), `${this.i + 1} of ${this.steps.length}`); if (s.test && s.test(S, inp, dt) && this.t > 1) this.next();
+    this.hud.hint(S.mode === 'walk' ? 'You reached the beach. Turn with [A] and [D], walk with [W], and go back into the water to carry on.' : s.text(S), `${this.i + 1} of ${this.steps.length}${this.t > 40 ? '. [N] skips this step' : ''}`); if (s.test && s.test(S, inp, dt) && this.t > 1) this.next();
   }
   event(e, r) { if (!this.done && this.b0 && this.steps[this.i].ev?.(e, r)) this.next(); }
 }

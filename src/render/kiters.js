@@ -19,7 +19,7 @@ export class Kiter extends Person {
     this.board = new THREE.Mesh(gear.board, new THREE.MeshPhysicalMaterial({ map: tex.board_color, roughness: .42, clearcoat: .8, clearcoatRoughness: .15 })); this.bar = new THREE.Mesh(gear.bar, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .7 })); for (const o of [this.board, this.bar]) { o.frustumCulled = false; this.group.add(o); }
     this.hook = new V3(); this.barC = new V3(); this.barX = new V3(1, 0, 0); this.chest = new V3(); this.headP = new V3(); this.reset();
   }
-  dressAs(c, i) { this.wear({ ...c, cap: c.kit, key: 'k' + i, seed: i }); this.pal.value[7].set(c.kit); this.board.material.color.set(c.board); const lid = c.lid; for (const m of this.meshes) { if (m.name === 'lid') m.visible = !!lid; if (m.name === 'locks') m.visible = !lid || c.m === 0; } this.reset(); this.last = null; this.way = null; this.moves?.reset(); }
+  dressAs(c, i) { this.wear({ ...c, cap: c.kit, key: 'k' + i, seed: i }); this.pal.value[7].set(c.kit); this.board.material.color.set(c.board); const lid = c.lid; for (const m of this.meshes) { if (m.name === 'lid') m.visible = !!lid; if (m.name === 'locks') { m.userData.never = !!lid && c.m === 1; } } this.hairOn = null; this.reset(); this.last = null; this.way = null; this.moves?.reset(); }
 }
 // what one of them is doing right now, in the same words the game uses for you
 export function act(k, i, t, dt, sea) {

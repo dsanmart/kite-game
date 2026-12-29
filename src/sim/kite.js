@@ -12,7 +12,7 @@ export class Kite {
   reset(rider, clock, L = 24) {
     this.L = L; this.n = norm(V(.34, Math.cos(clock), Math.sin(clock)));
     this.pos = mad(rider, this.n, L); this.vel = V(); this.h = norm(perp(V(-1, .25, 0), this.n));
-    this.down = false; this.downT = 0; this.tension = 0; this.airspeed = 0; this.alpha = .1; this.cl = 0; this.yawRate = 0; this.steer = 0; this.stall = 0; this.slack = 0;
+    this.down = false; this.downT = 0; this.tension = 0; this.airspeed = 0; this.alpha = .1; this.cl = 0; this.yawRate = 0; this.steer = 0; this.stall = 0; this.slack = 0; this.nose = 0;
   }
   // clock angle in radians: 0 = twelve o'clock, + = towards three, seen by the rider facing downwind
   get clock() { return Math.atan2(this.n.z, this.n.y); }
@@ -23,7 +23,10 @@ export class Kite {
     const u = -dot(va, h), w = dot(va, n), side = dot(va, s);
     const v2 = u * u + w * w, v = Math.sqrt(v2) + 1e-6, flow = Math.atan2(w, u);
     // bar in = trailing edge pulled = more angle of attack
-    const alpha = flow + (-.17 + .235 * sheet), a = clamp(alpha, -.6, 1.7);
+    const alpha = flow + (-.17 + .235 * sheet);
+    // stalled: let the bar out and the back lines go slack, the nose drops into the wind and the wing flies again. Bar in, it only frees itself slowly
+    this.nose = clamp((this.nose || 0) + (alpha > .6 ? dt * (sheet < .55 ? 3.2 : .12) : -dt * 2.5), 0, 1);
+    const a = clamp(alpha > .25 ? alpha + (.2 - alpha) * smooth(0, 1, this.nose) : alpha, -.6, 1.7);
     let cl = a < .27 ? 4.1 * a : 1.107 - 1.15 * (a - .27); cl = clamp(cl, -.25, 1.107);
     if (a > 1.0) cl *= clamp(1 - (a - 1) * 1.2, .1, 1);
     let cd = .062 + .105 * cl * cl + 1.25 * Math.pow(Math.max(0, a - .27), 1.5);
@@ -34,6 +37,7 @@ export class Kite {
     F = mad(F, s, .5 * RHO * this.area * 2.4 * Math.hypot(v, side) * side); // the curved tips resist sliding sideways
     // fully stalled for a moment: the nose falls through, points back up the window and the wing starts flying again
     this.stallT = a > .85 ? (this.stallT || 0) + dt : Math.max(0, (this.stallT || 0) - dt * 3);
+    if (this.nose > .15) this.h = norm(perp(mad(this.h, norm(perp(V(-.35, 1, 0), n)), dt * 6 * this.nose), n));   // and it comes out of it pointing up, not at the water
     if (this.stallT > .45) { const up = norm(perp(V(-.35, 1, 0), n)); this.h = norm(perp(mad(h, up, dt * 5), n)); F = mad(F, this.h, this.inertia * 24 * clamp(this.stallT - .45, 0, .5) * 2); }
     const slackLoss = 1 - this.slack;
     const eff = clamp(u, 0, 60) * (.45 + .55 * hands) * (1 - .6 * this.stall) * slackLoss;
