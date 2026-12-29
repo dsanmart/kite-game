@@ -39,14 +39,14 @@ export async function loadAssets(onProgress = () => {}, style = 'sunset') {
   tick(model('rider').then(g => rider = g)); tick(model('gear').then(g => gear = g)); tick(fetch(base + 'kite_anchors.json').then(r => r.json()).then(a => anchors = a));
   await Promise.all(jobs); const G = {}; gear.scene.traverse(o => { if (o.isMesh) G[o.name === 'deck' ? 'board' : o.name] = o.geometry; }); T.sky.wrapS = THREE.RepeatWrapping; T.sky.wrapT = THREE.ClampToEdgeWrapping; T.sky.needsUpdate = true;
   // what only the beach needs comes later: the people and all recorded movement. rest() starts it and resolves when it is there
-  const A = { T, rider, gear: G, anchors, crowd: null }; let more; A.rest = () => more ||= Promise.all([loadMotion(), ...['ana', 'mara', 'leo', 'tom'].map(n => model(n).then(g => [n, g]))]).then(([, ...p]) => { A.crowd = Object.fromEntries(p); return A.crowd; });
+  const A = { T, rider, gear: G, anchors, crowd: null }; let more; A.rest = () => more ||= Promise.all([loadMotion(), ...['ana', 'mara', 'leo', 'tom'].map(n => Promise.all([model(n), picture(tl, base + 'skin_' + n)]).then(([g, t]) => { t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; g.skin = t; g.hair = T.hair; return [n, g]; }))]).then(([, ...p]) => { A.crowd = Object.fromEntries(p); return A.crowd; });
   // another outfit is fetched when it is first chosen
   A.wear = async s => { const [a, b] = STYLES[s]; await Promise.all(dress(a, b).filter(([n]) => !T[n]).map(([n, c]) => picture(tl, base + n).then(t => { t.flipY = false; t.colorSpace = c ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.anisotropy = 8; T[n] = t; }))); return [a, b]; };
   return A;
 }
 export class World {
   constructor(canvas, assets, qName) {
-    const q = this.q = QUALITY[qName], r = this.r = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: false, depth: false }); this.assets = assets;
+    this.qName = qName; const q = this.q = QUALITY[qName], r = this.r = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: false, depth: false }); this.assets = assets;
     r.autoClear = true; r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap; r.setClearColor(0, 0); r.info.autoReset = false;
     const s = this.scene = new THREE.Scene(), { T, gear } = assets; this.cam = new THREE.PerspectiveCamera(60, 1, .12, 16000); this.rig = new CameraRig(this.cam);
     SKY.uSky.value = T.sky; this.sky = new Sky(r, T.sky); s.environment = this.sky.env; s.environmentIntensity = .72; s.add(this.sky.mesh);
@@ -72,13 +72,20 @@ export class World {
   // copy the rider in a riding pose once, for the other people out on the water
   makeOthers(S) {
     const mine = this.rider.onHead; this.rider.head('helmet'); for (let i = 0; i < 40; i++) this.rider.update(S, .05); this.rider.group.updateMatrixWorld(true); const parts = [], o = from(S.pos); o.y = this.rider.board.position.y; const p = new V3();
-    for (const m of this.rider.meshes) { if (!m.visible) continue; m.skeleton.update(); const g = m.geometry.clone(), a = g.attributes.position; for (let i = 0; i < a.count; i++) { p.fromBufferAttribute(m.geometry.attributes.position, i); m.applyBoneTransform(i, p); m.localToWorld(p); p.sub(o); a.setXYZ(i, p.x, p.y, p.z); } g.deleteAttribute('skinIndex'); g.deleteAttribute('skinWeight'); g.deleteAttribute('normal'); g.computeVertexNormals(); const mt = m.material.clone(); mt.side = THREE.DoubleSide; mt.normalMap = null; if (/hair/.test(m.name)) { mt.color.set(0x7d5a34); mt.alphaTest = 0; mt.alphaToCoverage = false; mt.onBeforeCompile = () => {}; mt.customProgramCacheKey = () => 'far hair'; } parts.push({ geo: g, mat: mt }); }
+    for (const m of this.rider.meshes) { if (!m.visible || /hair|eyes|shades/.test(m.name)) continue; m.skeleton.update(); const g = m.geometry.clone(), a = g.attributes.position; for (let i = 0; i < a.count; i++) { p.fromBufferAttribute(m.geometry.attributes.position, i); m.applyBoneTransform(i, p); m.localToWorld(p); p.sub(o); a.setXYZ(i, p.x, p.y, p.z); } g.deleteAttribute('skinIndex'); g.deleteAttribute('skinWeight'); g.deleteAttribute('normal'); g.computeVertexNormals(); const mt = m.material.clone(); mt.side = THREE.DoubleSide; mt.normalMap = null; if (/hair/.test(m.name)) { mt.color.set(0x7d5a34); mt.alphaTest = 0; mt.alphaToCoverage = false; mt.onBeforeCompile = () => {}; mt.customProgramCacheKey = () => 'far hair'; } parts.push({ geo: g, mat: mt }); }
     { const g = this.rider.board.geometry.clone(); g.applyMatrix4(this.rider.board.matrixWorld); g.translate(-o.x, -o.y, -o.z); const mt = this.rider.board.material.clone(); mt.side = THREE.DoubleSide; parts.push({ geo: g, mat: mt }); }
-    this.others = new Others(this.q.others, parts, this.assets.gear, this.assets.T); this.scene.add(this.others.group); this.rider.reset(); this.rider.head(mine);
+    this.others = new Others(this.q.others, parts, this.assets.gear, this.assets.T); this.scene.add(this.others.group); this.rider.reset(); this.rider.head(mine); if (this.assets.crowd) this.meet();
   }
   // compile every effect before it is needed, hidden things included, so the first big splash does not stall the game
   warm() { const r = this.r; r.setRenderTarget(this.post.main); const p = r.extensions.has('KHR_parallel_shader_compile') ? r.compileAsync(this.scene, this.cam) : (r.compile(this.scene, this.cam), Promise.resolve()); r.setRenderTarget(null); return p; }
-  async addPeople(crowd) { this.beach.addCrowd(crowd); await this.warm(); }
+  meet() { this.others?.meet(this.assets.crowd, this.assets.gear, this.assets.T, { low: 1, medium: 2, high: 3 }[this.qName] || 2, (p, v, k) => this.spray.burst(p, v, .5 + k, 6 + 40 * k | 0, .09 + .1 * k, .6 + .5 * k, .45), (x, z, r, a, t) => { const g = this.ocean.toGrid(this.waves, x, z, t); this.ocean.stamp(g[0], g[1], r, a); }, (...a) => this.otherWake(...a)); }
+  // another kiter's board: the same water as yours, with fewer drops. b: board, T: where it goes, hard: how much the edge bites
+  otherWake(k, b, T, sp, y, hard, t, dt) {
+    const side = new V3(b.x > k.x ? 1 : -1, 0, 0), r = () => Math.random() * 2 - 1, tail = b.clone().addScaledVector(T, -.5).addScaledVector(side, .12), f = sm(3, 9, sp); tail.y = y + .02; side.addScaledVector(T, -side.dot(T)).normalize();
+    k.wk = (k.wk || 0) + dt * f * (60 + 170 * hard) * this.spray.k; while (k.wk > 1) { k.wk--; const o = (.6 + 2.4 * hard) * (.4 + .8 * Math.random()), up = (.8 + 3.2 * hard) * (.3 + .8 * Math.random()), c = sp * (.2 + .25 * Math.random()), q = Math.random() * 1.0; if (Math.random() < .42) this.spray.puff.add(tail.x + T.x * q, tail.y, tail.z + T.z * q, side.x * o + T.x * c + r() * .3, up, side.z * o + T.z * c + r() * .3, .07 + .16 * hard * Math.random(), .35 + .4 * Math.random(), .75, 1.5, .5); else this.spray.drop.add(tail.x + T.x * q, tail.y, tail.z + T.z * q, side.x * o * 1.25 + T.x * c + r() * .6, up * 1.15, side.z * o * 1.25 + T.z * c + r() * .6, .004 + Math.random() * .010, .4 + Math.random() * .6, 1, 0, .4); }
+    k.wd = (k.wd || 0) + sp * dt; while (k.wd > .2) { k.wd -= .2; const q = Math.random; for (const [a, l, w, v] of [[.10, .15, .10, .8], [-.55, .14 + .1 * r(), .16, .75], [-.8, .30 + .5 * hard * q(), .08 + .14 * q(), .7]]) { const x = b.x + T.x * (a - k.wd) + side.x * l, z = b.z + T.z * (a - k.wd) + side.z * l, g = this.ocean.toGrid(this.waves, x, z, t); this.ocean.stamp(g[0], g[1], w, v); } }
+  }
+  async addPeople(crowd) { this.beach.addCrowd(crowd); this.meet(); await this.warm(); }
   // for a computer that struggles: 0 everything, 1 less spray and slower shadows, 2 no other kiters and fewer people, 3 as little as possible
   ease(n) { this.easy = n; this.spray.k = this.q.sprayRate * [1, .6, .45, .3][n]; if (this.others) this.others.group.visible = n < 2; this.beach.most = [99, 99, 8, 5][n]; }
   // floating marks: the one you started from and, in the lesson, the one to reach

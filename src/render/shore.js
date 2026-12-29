@@ -2,6 +2,8 @@
 import * as THREE from '../../vendor/three.module.js';
 import { SKY, skyGLSL, shoreGLSL, shoreLine, PERIOD, SUN } from './common.js';
 import { ground } from '../sim/spot.js';
+import { CREW, Kiter, act, state } from './kiters.js';
+const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 const noise = /* glsl */`
 float hh(vec2 p){ p = fract(p * vec2(.1031, .1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.y * 7.13); }
 float vz(vec2 p, float n){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); vec2 a = vec2(i.x, mod(i.y, n)), b = vec2(i.x, mod(i.y + 1., n)); return mix(mix(hh(a), hh(a + vec2(1,0)), f.x), mix(hh(b), hh(b + vec2(1,0)), f.x), f.y); }
@@ -55,21 +57,31 @@ export class Shore {
 export class Others {
   constructor(n, rider, gear, tex) {
     this.n = n; this.group = new THREE.Group(); this.k = Array.from({ length: n }, (_, i) => ({ x: -30 + (i * 97 % 310), z: -260 + i * 520 / n + (i % 2) * 40, s: i % 2 ? 1 : -1, v: 8 + (i * 1.7 % 3), next: 4 + i * 3.1, air: 0, T: 1, h: 0, turn: 40 + i * 13, ck: .8 }));
-    const tint = ['#ffffff', '#7fd0c8', '#ffd36b', '#9fb7ff', '#ff9c8a', '#c6e88a', '#ffffff', '#e0a8ff'].map(c => new THREE.Color(c));
+    const tint = CREW.map(c => new THREE.Color(c.kite));
     const inst = (geo, mat, col) => { const m = new THREE.InstancedMesh(geo, mat, n); m.frustumCulled = false; if (col) for (let i = 0; i < n; i++) m.setColorAt(i, tint[i % 8]); this.group.add(m); return m; };
     const canopy = new THREE.MeshStandardMaterial({ map: tex.kite_color, roughness: .6, side: THREE.DoubleSide, emissiveMap: tex.kite_color, emissive: 0x4a3a28 });
+    // every kiter has a kite of their own colour: only the strong colours of the cloth change, black and white stay
+    canopy.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace('#include <color_fragment>', '#ifdef USE_COLOR\n{ vec3 q = diffuseColor.rgb; float hi = max(q.r, max(q.g, q.b)), sat = (hi - min(q.r, min(q.g, q.b))) / max(hi, .01); diffuseColor.rgb = mix(q, vColor.rgb * (hi * 1.05 + .06), smoothstep(.25, .6, sat) * step(.08, hi)); }\n#endif'); };
     this.body = rider.map(p => inst(p.geo, p.mat)); this.can = inst(gear.canopy, canopy, true); this.fr = inst(gear.frame, canopy, false); this.lineP = new Float32Array(n * 4 * 3); this.lg = new THREE.BufferGeometry(); this.lg.setAttribute('position', new THREE.BufferAttribute(this.lineP, 3)); const l = new THREE.LineSegments(this.lg, new THREE.LineBasicMaterial({ color: 0x223038, transparent: true, opacity: .35 })); l.frustumCulled = false; this.group.add(l);
   }
-  update(dt, t, waves, me) {
+  // the people have arrived: the nearest kiters become real ones
+  meet(crowd, gear, tex, n, splash, stamp, wake) { this.wake = wake; this.real = [0, 1].map(m => Array.from({ length: n }, () => { const x = new Kiter(crowd[m ? 'leo' : 'ana'], gear, tex); x.group.visible = false; this.group.add(x.group); return x; })); this.splash = splash; this.stamp = stamp; this.near = n; }
+  update(dt, t, waves, me, cam) {
+    const eye = cam || me, order = this.real ? [...this.k.keys()].sort((a, b) => Math.hypot(this.k[a].x - eye.x, this.k[a].z - eye.z) - Math.hypot(this.k[b].x - eye.x, this.k[b].z - eye.z)) : [], live = new Set(), used = [new Set(), new Set()]; for (const i of order) { const k = this.k[i], c = CREW[i % CREW.length]; if (live.size >= this.near || Math.hypot(k.x - eye.x, k.z - eye.z) > 170) break; const pool = this.real[c.m]; let x = pool.findIndex(q => q.of === i); if (x < 0) x = pool.findIndex((q, j) => !used[c.m].has(j) && !order.slice(0, this.near).includes(q.of)); if (x < 0) x = pool.findIndex((q, j) => !used[c.m].has(j)); if (x < 0) continue; used[c.m].add(x); live.add(i); if (pool[x].of !== i) { pool[x].of = i; pool[x].dressAs(c, i); } k.body = pool[x]; }
+    if (this.real) for (const p of this.real) for (const x of p) x.group.visible = live.has(x.of); const gone = new THREE.Matrix4().makeScale(0, 0, 0);
     const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1), s = {}; const X = new THREE.Vector3(), Y = new THREE.Vector3(), Z = new THREE.Vector3();
     for (const [i, k] of this.k.entries()) {
-      k.z += k.s * k.v * dt; k.x += dt * (.4 * Math.sin(t * .05 + i)); if (k.z - me.z > 420) { k.s = -1; } if (k.z - me.z < -420) { k.s = 1; } if (k.z - me.z > 900) k.z -= 1300; if (k.z - me.z < -900) k.z += 1300;
-      if (Math.abs(k.x - me.x) < 22 && Math.abs(k.z - me.z) < 60) k.x += dt * 5 * Math.sign(k.x - me.x || 1); if (k.x - me.x > 340) k.x -= 520; if (k.x - me.x < -260) k.x += 520; k.x = Math.min(k.x, shoreLine(k.z) - 60);
-      k.next -= dt; if (k.next < 0 && !k.air) { k.air = .001; k.T = 3 + Math.random() * 3; } if (k.air) { k.air += dt; if (k.air > k.T) { k.air = 0; k.next = 8 + Math.random() * 14; } }
-      const f = k.air ? k.air / k.T : 0, h = 4 * f * (1 - f) * k.T * k.T * .42; waves.at(k.x, k.z, t, s); const ck = k.air ? .15 : .82 + .05 * Math.sin(t + i); k.ck += (ck - k.ck) * (1 - Math.exp(-dt * 2));
-      const y = s.y + .06 + h; e.set(k.x, y, k.z); q.setFromAxisAngle(Y.set(0, 1, 0), k.s > 0 ? 0 : 0); m.compose(e, q, X.set(1, 1, k.s)); for (const b of this.body) b.setMatrixAt(i, m);
-      const n = Y.set(.36, Math.cos(k.ck), k.s * Math.sin(k.ck)).normalize(); const px = k.x + .3, py = y + .95, pz = k.z; e.set(px + n.x * 24, py + n.y * 24, pz + n.z * 24); Z.set(k.air ? 1 : .55, k.air ? 0 : -.2, k.air ? 0 : -k.s * .5).addScaledVector(n, -Z.dot(n)).normalize(); X.crossVectors(n, Z); m.makeBasis(X, n, Z).setPosition(e); this.can.setMatrixAt(i, m); this.fr.setMatrixAt(i, m);
-      for (let j = 0; j < 2; j++) { const w = j ? 1 : -1; this.lineP.set([px, py, pz, e.x + X.x * 1.9 * w - n.x * 1.2, e.y + X.y * 1.9 * w - n.y * 1.2, e.z + X.z * 1.9 * w - n.z * 1.2], (i * 4 + j * 2) * 3); }
+      // now and then they carve round and ride back the other way: hd goes from one side to the other through downwind
+      k.turn -= dt; if (k.turn < 0 && k.a?.mode === 'ride') { k.turn = 26 + 34 * Math.random(); k.s = -k.s; k.next = Math.max(k.next, 5); } k.hd ??= k.s; const h0 = k.hd; k.hd += clamp(k.s - k.hd, -dt * .85, dt * .85); k.carve = Math.abs(k.hd - h0) / Math.max(dt, .001); k.x += Math.sqrt(Math.max(0, 1 - k.hd * k.hd)) * k.v * .7 * (k.pace ?? 1) * dt;
+      k.z += k.hd * k.v * (k.pace ?? 1) * dt; k.x += dt * (.4 * Math.sin(t * .05 + i)); if (k.z - me.z > 420) { k.s = -1; } if (k.z - me.z < -420) { k.s = 1; } if (k.z - me.z > 900) k.z -= 1300; if (k.z - me.z < -900) k.z += 1300;
+      if (Math.abs(k.x - me.x) < 22 && Math.abs(k.z - me.z) < 60) k.x += dt * 4 * (1 - Math.abs(k.x - me.x) / 22) * Math.sign(k.x - me.x || 1); if (k.x - me.x > 340) k.x -= 520; if (k.x - me.x < -260) k.x += 520; k.x = Math.min(k.x, shoreLine(k.z) - 60);
+      k.next -= dt; waves.at(k.x, k.z, t, s); const a = act(k, i, t, dt, s), h = a.h; const ck = k.air ? .15 : .82 + .05 * Math.sin(t + i); k.ck += (ck - k.ck) * (1 - Math.exp(-dt * 2));
+      const y = s.y + .06 + h; e.set(k.x, y, k.z); q.setFromAxisAngle(Y.set(0, 1, 0), k.s > 0 ? 0 : 0); m.compose(e, q, X.set(1, 1, k.s)); for (const b of this.body) b.setMatrixAt(i, live.has(i) ? gone : m);
+      const n = Y.set(.36, Math.cos(k.ck), k.hd * Math.sin(k.ck)).normalize(); const px = k.x + .3, py = y + .95, pz = k.z; e.set(px + n.x * 24, py + n.y * 24, pz + n.z * 24); Z.set(k.air ? 1 : .55, k.air ? 0 : -.2, k.air ? 0 : -k.hd * .5).addScaledVector(n, -Z.dot(n)).normalize(); X.crossVectors(n, Z); m.makeBasis(X, n, Z).setPosition(e); this.can.setMatrixAt(i, m); this.fr.setMatrixAt(i, m);
+      let bx = px, by = py, bz = pz; if (live.has(i)) { const S = state(k, a, t, s, { x: e.x, y: e.y, z: e.z }), b = k.body; b.wind = 30; b.update(S, dt); b.group.updateMatrixWorld(true); bx = b.barC.x; by = b.barC.y; bz = b.barC.z;
+        if (a.mode === 'ride' && dt > 0) this.wake(k, b.board.position, new THREE.Vector3(Math.sqrt(Math.max(0, 1 - k.hd * k.hd)), 0, k.hd), k.v * (k.pace ?? 1), s.y, clamp(.28 + .5 * a.load + .5 * k.carve + .4 * a.absorb + .12 * Math.sin(t * 1.3 + i), 0, 1.2), t, dt); }
+      if (a.splash) { if (Math.hypot(k.x - eye.x, k.z - eye.z) < 170) { this.splash?.(new THREE.Vector3(k.x, s.y + .1, k.z), new THREE.Vector3(0, 2.5 + 2.5 * a.splash, k.s * k.v * .4), a.splash); this.stamp?.(k.x, k.z, 1.4 + a.splash, .9, t); } a.splash = 0; }
+      for (let j = 0; j < 2; j++) { const w = j ? 1 : -1; this.lineP.set([bx, by, bz, e.x + X.x * 1.9 * w - n.x * 1.2, e.y + X.y * 1.9 * w - n.y * 1.2, e.z + X.z * 1.9 * w - n.z * 1.2], (i * 4 + j * 2) * 3); }
     }
     for (const o of [...this.body, this.can, this.fr]) o.instanceMatrix.needsUpdate = true; this.lg.attributes.position.needsUpdate = true;
   }
