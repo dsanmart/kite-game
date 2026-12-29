@@ -60,6 +60,34 @@ Hold `Space` to load the edge, throw the kite across the top of the sky, let go.
 | <img src="docs/media/light.jpg" alt="Light wind: nearly flat sea and a clear sky"> | <img src="docs/media/levante.jpg" alt="Levante: whitecaps and scattered clouds"> | <img src="docs/media/stormy.jpg" alt="Storm: dark sky and big waves"> |
 | 16 knots, 12 m² | 30 knots, 9 m² | 40 knots, 7 m² |
 
+## Paco's kite shop
+
+Put your kite down on the sand, walk in beside the beach bar and talk to Paco. Or press **Kite shop** in the menu.
+
+<p align="center"><img src="docs/media/shop-front.jpg" alt="The kite shop on the beach: a green wooden building with a painted sign, flags, a lounge made of pallets and wetsuits on a line"></p>
+
+<table>
+<tr>
+<td width="50%"><img src="docs/media/shop.jpg" alt="Inside the kite shop, talking to Paco at the counter"></td>
+<td width="50%"><img src="docs/media/shop-kite.jpg" alt="A kite unrolled in front of the shelf, with a card that compares it to the one you ride"></td>
+</tr>
+<tr>
+<td align="center">Tell him what you want to ride and he picks a set</td>
+<td align="center">Or take a kite off the shelf and see how it compares</td>
+</tr>
+</table>
+
+The room is modelled in Blender with its light baked in, and only loads when you come near.
+
+Five kites, six boards and three harnesses, all from made-up brands, and they really do ride differently. The big air kite jumps highest but loops late. The open C waits for you when you unhook and forgives nothing. Boots keep the board on; the strapless board swims away the first time you fall. Everything is there from the start.
+
+Pick your own colours, a pattern and up to 14 letters for the kite. They stay in your browser.
+
+## Rookie or Pro
+
+- **Rookie** softens the gusts, stops your spins for you and brings a lost board back within seconds.
+- **Pro** is the real thing. You finish your own rotations, time your own take-off, and swim for your board: fly the kite to one side, let it drag you, one arm down to climb upwind. You can also unhook, until your arms give out.
+
 ## The beach
 
 Ride onto the sand and carry on without the kite. Press `G` to put your gear down, then run, flip, swim, climb and meet people.
@@ -121,22 +149,23 @@ New to kiting? Start with **Learn to ride**. It takes you from your first metres
 | `W` `S` | Bear away, climb upwind | Front roll, back roll | Run, step back. In a jump: flip |
 | `A` `D` | Turn the board | Spin | Turn. In a jump: spin |
 | `Space` | Hold to load, let go to pop | Legs out for a soft landing | Jump |
-| `Q` `E` | Lay out and trail a hand, throw a shaka | Grab. Add `W` or `S` for others | In a jump: tuck, star. `E` also talks, high fives, dances (alone too), plays ball, climbs the ladder |
+| `Q` `E` | Lay out and trail a hand, throw a shaka | Grab. Add `W` or `S` for others | In a jump: tuck, star. `E` also talks, opens the shop, high fives, dances (alone too), plays ball, climbs the ladder |
 | `F` | | Board off | In a jump: dive |
-| `X` | | Handle pass, on Pro | |
+| `X` | Unhook and hook in, on Pro | Handle pass, on Pro | |
 | `G` | | | Put your gear down, pick it up |
 
-Any time: `T` your tricks and challenges · `M` map · `C` camera · `V` replay · `R` restart · `Esc` pause
+Any time: `T` your tricks and challenges · `M` map · `C` camera · `V` replay · hold `R` restart · `Esc` pause
 
 ## Tricks
 
-Every jump is named and scored from what your body and the kite really did.
+Every jump is named and scored from what your body and the kite really did. In a heat your best five count, and they have to be different.
 
 - **Loops:** kiteloop, megaloop, S-loop, boogie loop, heliloop landing. For a **contraloop**, send the kite briefly, steer hard the other way and let go once it is round.
 - **Rotations:** front, back and late rolls, spins, doubles and more.
 - **Hands and feet:** six grabs, one foot, board-off, board-off 360, dark slide, handle pass.
+- **Unhooked:** raley and S-bend.
 - **Transitions:** the less ground you lose downwind, the more they are worth.
-- **Twelve challenges** to finish, saved in your browser.
+- **Seventeen challenges** to finish, saved in your browser.
 
 ## How it works
 
@@ -159,15 +188,15 @@ Every jump is named and scored from what your body and the kite really did.
 |---|---|
 | `src/sim/` | Physics, spot, trick names and scoring. No graphics, runs in Node |
 | `src/render/` | Sea, sky, spray, rider, people, sea life |
-| `src/` | Game flow, camera, controls, display, challenges, wind days |
-| `blender/` | Builds the models and the movement |
+| `src/` | Game flow, camera, controls, display, challenges, wind days, gear and the shop |
+| `blender/` | Builds the models, the movement and the kite shop with its baked light |
 | `tools/` | Bakes skies, packs models, records the pictures on this page |
 | `test/` | Physics tests, and scenarios played with real keys |
 
 The scenarios and the recorder need [Playwright](https://playwright.dev). The recorder also needs `ffmpeg`.
 
 ```bash
-node --test test/sim.test.mjs
+node --test test/*.test.mjs
 ```
 
 ```bash
@@ -178,7 +207,7 @@ node test/play.cjs /tmp free
 node tools/media.cjs jump whale
 ```
 
-Other scenarios: `learn` `heat` `map` `beach` `cue` `camera` `views` `menu` `live` `turns` `jetty` `people` `gear` `ball` `goals` `days` `newtricks` `sealife` `phone` `quality` `sound` `style` `flow` `window` `kiters`. `node test/sound.cjs /tmp/sound` records each kind of sound and measures it. After rebuilding a model or a texture, run `node tools/pack-models.mjs` and `python tools/pack-textures.py`.
+Other scenarios: `learn` `heat` `map` `beach` `cue` `camera` `views` `menu` `live` `turns` `jetty` `people` `gear` `ball` `goals` `days` `newtricks` `sealife` `phone` `quality` `sound` `style` `flow` `window` `kiters` `first` `lost` `shop` `walkin`. `node test/sound.cjs /tmp/sound` records each kind of sound and measures it. `node tools/gear-bars.mjs` rides every kite and board and prints the bars you see in the shop. After rebuilding a model or a texture, run `node tools/pack-models.mjs` and `python tools/pack-textures.py`.
 
 ## Credits
 

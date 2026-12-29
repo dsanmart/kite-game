@@ -1,6 +1,7 @@
 // Camera language taken from the reference clips: low and close behind the rider, off to the side away from the kite,
 // staying near the water when the rider goes up so the height reads, then rising to show the landing.
 import * as THREE from '../vendor/three.module.js';
+import { SHOP, shopAt } from './sim/spot.js';
 const V3 = THREE.Vector3, clamp = (x, a, b) => Math.min(b, Math.max(a, x)), sm = (a, b, x) => { x = clamp((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); }, lerp = (a, b, t) => a + (b - a) * t;
 const ease = (a, b, r, dt) => a + (b - a) * (1 - Math.exp(-r * dt)), RAD = Math.PI / 180, from = o => new V3(o.x, o.y, o.z);
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
@@ -8,9 +9,20 @@ export const VIEWS = ['chase', 'line', 'drone', 'beach'];
 export class CameraRig {
   constructor(cam) { this.cam = cam; this.view = 'chase'; this.shakeOn = true; this.reset(); }
   reset() { this.init = false; this.shake = 0; this.jolt = new V3(); this.jv = new V3(); this.lastT = 0; this.fov = 58; this.roll = 0; this.air = 0; this.loopW = 0; this.desc = 0; this.orbit = 0; this.anchor = null; }
+  // the shop has walls: outside, the camera stays outside; inside, it stays in the room or looks in through the open front
+  room(p, pel) {
+    const s = shopAt(pel.z), a = pel.x - s.x, b = pel.z - s.z, D = SHOP.deep, W = SHOP.wide; if (Math.abs(a) > D + 7 || Math.abs(b) > W + 7) return; let u = p.x - s.x, w = p.z - s.z;
+    if (Math.abs(a) < D && Math.abs(b) < W) { u = Math.min(u, D - .35); const open = u < -D + .1, m = open ? SHOP.door - .25 : W - .35; w = clamp(w, -m, m); if (u < -D - 1.6) u = -D - 1.6; p.x = s.x + u; p.z = s.z + w; p.y = Math.min(p.y, s.y + 2.45); return; }
+    const X = D + .35, Z = W + .35; if (Math.abs(u) > X || Math.abs(w) > Z || p.y > s.y + 3.8) return; let t = 0; for (const [q, e, L] of [[a, u, X], [b, w, Z]]) if (Math.abs(q) > L) t = Math.max(t, (Math.sign(q) * L - q) / (e - q)); p.lerpVectors(pel, p, t); p.y = Math.max(p.y, pel.y + .5);
+  }
   cycle() { this.view = VIEWS[(VIEWS.indexOf(this.view) + 1) % VIEWS.length]; this.init = false; return this.view; }
   hit(a, dir) { this.shake = Math.min(1, this.shake + a); if (dir) this.jv.addScaledVector(dir, a * 5.5); }
-  update(S, model, dt, waveAt, view = this.view) {
+  // stand somewhere and look at something: the kite shop. p and to in the world; k is how fast it gets there
+  stand(o, dt) {
+    const c = this.cam, d = (this.sd ||= new V3()), w = o.to.clone().sub(o.p).normalize(); if (!this.standing) { this.standing = true; d.set(0, 0, -1).applyQuaternion(c.quaternion); } const k = 1 - Math.exp(-dt * (o.k || 3.6)); c.position.lerp(o.p, k); d.lerp(w, k).normalize(); this.fov += (o.fov - this.fov) * k; c.fov = this.fov; c.updateProjectionMatrix(); c.up.set(0, 1, 0); c.lookAt(c.position.clone().add(d)); c.updateMatrixWorld();
+  }
+  update(S, model, dt, waveAt, view = this.view, shot = null) {
+    if (shot) return this.stand(shot, dt); if (this.standing) { this.standing = false; this.off?.copy(this.cam.position).sub(model.pel); this.y = this.cam.position.y; this.look?.copy(this.sd); }
     dt = Math.min(dt, .05); const c = this.cam, pel = model.pel.clone(), n = from(S.kn), kite = from(S.kp), vel = from(S.vel), sp = Math.hypot(vel.x, vel.z), inAir = S.mode === 'air';
     if (view !== this.last) { this.init = false; this.last = view; }
     const walk = S.mode === 'walk' || S.mode === 'leap', aim = sp > 2 && !walk ? Math.atan2(vel.z, vel.x) : S.heading; if (!this.init) { this.az = aim; this.pel = pel.clone(); this.level = S.sy; }
@@ -53,6 +65,7 @@ export class CameraRig {
     const off = pos.clone().sub(pel); this.off.x = ease(this.off.x, off.x, rp, dt); this.off.z = ease(this.off.z, off.z, rp, dt); const y = pos.y; this.y = this.y == null || view !== this.ly ? y : ease(this.y, y, view === 'chase' ? 6 : rp, dt); this.ly = view;
     this.look.lerp(look, 1 - Math.exp(-dt * rl * (view === 'chase' && inAir ? .7 : 1))).normalize(); this.fov = ease(this.fov, fov, fov > this.fov + 4 ? 6 : 3.2, dt); this.roll = ease(this.roll, roll, 4, dt);
     c.position.set(pel.x + this.off.x, this.y, pel.z + this.off.z); const wl = waveAt(c.position.x, c.position.z); if (c.position.y < wl + .5) c.position.y = this.y = wl + .5;
+    if (view === 'chase' && walk) this.room(c.position, pel, S);
     // shake: chop at speed, kite yanks, heavy landings
     const s = this.shakeOn ? 1 : 0, T = S.t; this.shake *= Math.exp(-dt * 3.2); // a hand-held camera on a soft arm: a landing drops it, the kite's yank throws it, then it settles
     if (S.mode === 'ride' || inAir) { const surge = clamp((S.tension - this.lastT) / dt, 0, 14000); if (surge > 3500 && S.tension > 1700) this.jv.addScaledVector(n, (surge - 3500) * dt * .0011); } this.lastT = S.tension;

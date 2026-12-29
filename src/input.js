@@ -5,7 +5,7 @@ export class Input {
   constructor(el) {
     this.k = new Set(); this.mx = 0; this.my = 0; this.sens = 1; this.i = emptyInput(); this.on = {}; this.pad = false; this.used = {}; this.over = false; this.rest = 0;
     addEventListener('pointermove', e => { this.mx = clamp((e.clientX / innerWidth - .5) * 2, -1, 1); this.my = clamp((e.clientY / innerHeight - .5) * 2, -1, 1); this.pad = false; this.moved = (this.moved || 0) + Math.abs(e.movementX || 0) + Math.abs(e.movementY || 0); });
-    addEventListener('keydown', e => { if (e.repeat) { if (/Space|Arrow/.test(e.code)) e.preventDefault(); return; } if (e.metaKey || e.ctrlKey || e.altKey) return; if (/^(Space|Arrow|Tab)/.test(e.code) && e.code !== 'Tab' && !/^(BUTTON|INPUT|SELECT)$/.test(e.target.tagName)) e.preventDefault(); this.k.add(e.code); this.on[e.code]?.(e); });
+    addEventListener('keydown', e => { if (e.target.type === 'text' && e.code !== 'Escape') return; if (e.repeat) { if (/Space|Arrow/.test(e.code)) e.preventDefault(); return; } if (e.metaKey || e.ctrlKey || e.altKey) return; if (/^(Space|Arrow|Tab)/.test(e.code) && e.code !== 'Tab' && !/^(BUTTON|INPUT|SELECT)$/.test(e.target.tagName)) e.preventDefault(); this.k.add(e.code); this.on[e.code]?.(e); });
     addEventListener('keyup', e => this.k.delete(e.code)); addEventListener('pointerdown', e => { if (e.button === 0 && !e.target.closest?.('button,input,select,label,a')) this.k.add('Mouse'); }); addEventListener('pointerup', () => this.k.delete('Mouse')); addEventListener('blur', () => { this.k.clear(); this.on.blur?.(); });
   }
   key(...c) { return c.some(x => this.k.has(x)) ? 1 : 0; }

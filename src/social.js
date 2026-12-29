@@ -16,7 +16,7 @@ export class Social {
   verb(f) { const s = this.st(f); if (f.kind === 'swim' || f.kind === 'ball') return null; if (f.flies) return 'Talk'; if (/^dance/.test(f.clip || '')) return 'Join in'; if (!upright(f)) return 'Talk'; return s.fived ? 'Talk' : s.talked || f.kind === 'walk' || h(f.seed, 21) < .4 ? 'High five' : 'Talk'; }
   frame(S, sim, beach, dt) {
     this.t = S.t; const t = S.t, foot = S.mode === 'walk' || S.mode === 'leap', me = S.pos, v = S.vel, walking = S.mode === 'walk'; this.beach = beach; this.sim = sim; this.who = null; let best = 2.3; if (this.line && (t > this.line.until || t < this.line.until - 9)) this.line = null;
-    const folk = (beach.folk || []).filter(f => beach.live.has(f.key));
+    this.paco = (beach.folk || []).find(f => f.keeper && Math.abs(f.z - me.z) < 400); const folk = (beach.folk || []).filter(f => beach.live.has(f.key) && !f.keeper); this.shopAt = this.where?.(S) || null;
     for (const f of folk) {
       const dx = f.x - me.x, dz = f.z - me.z, d = Math.hypot(dx, dz); const s = this.st(f); if (t < s.until - 60) s.until = 0; if (s.act && t > s.until) { s.act = null; s.face = null; s.touch = null; }
       s.ox += s.vx * dt; s.oz += s.vz * dt; const k = Math.exp(-dt * 6.5); s.vx *= k; s.vz *= k; if (d > 30) { s.ox = s.oz = 0; } if (d > 9 || !foot) continue;
@@ -36,11 +36,14 @@ export class Social {
   // what the key does right now
   prompt(S, sim, dt) {
     const B = this.B, slow = Math.abs(S.walkV) < .4 && S.mode === 'walk'; this.still = slow ? this.still + dt : 0; const g = S.gear, near = g && Math.hypot(g.x - S.pos.x, g.z - S.pos.z) < 3.2;
-    if (S.act?.ball) this.show('E', B && B.phase === 'fly' && B.to === 3 && B.T - B.tt < .75 ? 'Now!' : B?.run ? `${B.run} in a row` : 'Press as the ball arrives'); else if (S.act) this.show('');
+    if (this.shopAt && !S.act) { const [k, t] = { door: ['G', 'Put your kite down to go in'], talk: ['E', 'Talk to Paco'], kite: ['E', 'Look at the kites'], board: ['E', 'Look at the boards'], harness: ['E', 'Look at the harnesses'] }[this.shopAt]; this.show(k, t); }
+    else if (S.act?.ball) this.show('E', B && B.phase === 'fly' && B.to === 3 && B.T - B.tt < .75 ? 'Now!' : B?.run ? `${B.run} in a row` : 'Press as the ball arrives'); else if (S.act) this.show('');
     else if (sim.ladder) this.show('E', 'Climb the ladder'); else if (this.ballSpot && S.mode === 'walk') this.show('E', 'Play ball'); else if (this.who) this.show('E', this.verb(this.who)); else if (near && S.mode === 'walk') this.show('G', 'Pick up your gear'); else if (g && this.still > 2.5 && !sim.act) this.show('E', 'Dance'); else if (!g && this.still > 1.2 && !sim.onDeck && sim.depth < -.12) this.show('G', 'Put your gear down'); else this.show('');
   }
+  // Paco turns to you and talks with his hands
+  paces(S, secs) { const f = this.paco; if (!f) return; this.t = S.t; this.react(f, 'talk', secs, Math.atan2(S.pos.z - f.z, S.pos.x - f.x)); }
   key(S) {
-    const sim = this.sim, f = this.who, B = this.B; if (!sim) return; if (sim.act?.ball) { if (B) B.press = S.t; return; } if (sim.act?.loop) { sim.act = null; return; } if (sim.act) return; if (sim.ladder) return void sim.startClimb(); if (!f && !this.ballSpot) { if (S.mode === 'walk' && S.gear) { const c = SOLO[this.solo = ((this.solo ?? -1) + 1) % SOLO.length]; sim.startAct({ clip: c, dur: 4.5, free: .5, loop: /dance|salsa/.test(c), }); } return; }
+    const sim = this.sim, f = this.who, B = this.B; if (!sim) return; if (this.shopAt && this.shopAt !== 'door' && !sim.act) return void this.enter?.(this.shopAt); if (sim.act?.ball) { if (B) B.press = S.t; return; } if (sim.act?.loop) { sim.act = null; return; } if (sim.act) return; if (sim.ladder) return void sim.startClimb(); if (!f && !this.ballSpot) { if (S.mode === 'walk' && S.gear) { const c = SOLO[this.solo = ((this.solo ?? -1) + 1) % SOLO.length]; sim.startAct({ clip: c, dur: 4.5, free: .5, loop: /dance|salsa/.test(c), }); } return; }
     if (S.mode !== 'walk') return; if (this.ballSpot) { const p = this.ballSpot; sim.startAct({ clip: 'waitM', loop: true, free: .5, x: p.x, z: p.z, h: p.h, ball: { p: null, w: 0 } }); if (B) { B.joined = true; B.run = 0; } return; }
     if (!f) return; const s = this.st(f), dx = f.x - S.pos.x, dz = f.z - S.pos.z, d = Math.hypot(dx, dz) || 1, ux = dx / d, uz = dz / d, to = Math.atan2(uz, ux), back = Math.atan2(-uz, -ux), head = { x: f.x, y: f.y + (upright(f) ? 1.62 : .8), z: f.z }, what = this.verb(f);
     if (what === 'High five') { const D = .92, p = { x: f.x - ux * D * .5, y: f.y + 1.56, z: f.z - uz * D * .5 }, t0 = sim.t; if (!sim.startAct({ clip: 'five', dur: 1.55, x: f.x - ux * D, z: f.z - uz * D, h: to, touch: p, hand: S.gear ? 'r' : 'l', look: head })) return; this.react(f, 'five', 1.6, back); s.touch = { touch: p, hand: 'r', t0 }; s.fived = true; this.clap = t0 + .77; this.clapAt = p; this.goals.five(f.key); this.say(f, pick(['Vamos!', 'Yes!', 'Good stuff.'], h(f.seed, 3)), 1.8); }

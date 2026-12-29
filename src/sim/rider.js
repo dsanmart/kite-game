@@ -2,21 +2,26 @@
 import { V, add, sub, mul, mad, dot, len, norm, lerpV, clamp, lerp, smooth, wrapPi, approach } from './vec.js';
 import { Waves } from './waves.js';
 import { Wind } from './wind.js';
-import { Kite } from './kite.js';
+import { Kite, KITE0 } from './kite.js';
 import { assistSteer } from './assist.js';
 import { TurnWatch } from './turns.js';
-import { ground, shoreLine, WALK, deck, pierAt, PIER, inTramp, solid, below, lagoon } from './spot.js';
+import { ground, shoreLine, WALK, deck, pierAt, PIER, inTramp, solid, below, lagoon, walls, shopAt, inShop, SHOP, SPOT, nearLand, tickSpot } from './spot.js';
 const G = 9.81, TAU = Math.PI * 2, M = 84, SUB = 1 / 240, STAND = .96, LONG = 2 * Math.PI / 16, KNEE = .26, BIG = 1.3, DRIFT = 2.4, DRIFT0 = .55, KEEP = .12, WIND = 3.4, SET = .35, TRIM = .5, HULL = 55, ARM = 1800, ARM0 = 110;
+// a board: drag, sideways grip, ploughing through slow water, pop, how fast it turns, how well the edge holds, what it does over chop, how hard you may land, how high it points, how slow it still floats, how it spins, and how well it stays on your feet
+export const BOARD0 = { drag: 46, drag2: 1.35, grip: 1, plough: 90, pop: 1, turn: 1, hold: 1, chop: 480, land: 0, point: .54, sink: 1, spin: 1, keep: 1.2 };
+// a harness: how hard you may land, how well you can lean on it, how freely you turn in it, whether you can pass the bar, and how long it takes to find the hook again
+export const HARN0 = { land: 0, edge: 0, rot: 1, pass: true, rehook: 0 };
 export const emptyInput = () => ({ steer: 0, sheet: .5, turn: 0, edge: 0, load: false, grabF: false, grabB: false, off: false, pass: false });
 
 export class Sim {
   constructor(o = {}) {
     this.opt = { knots: 30, kite: 9, waves: 1, gust: 1, pro: false, school: false, board: 'off', help: 0, ...o };   // board: does it come off in a crash (off | some | always); help: after how many seconds it starts to come back by itself, 0 = never
-    this.waves = new Waves(this.opt.waves); this.wind = new Wind(this.opt.knots, this.opt.gust); this.kite = new Kite(this.opt.kite);
+    this.waves = new Waves(this.opt.waves); this.wind = new Wind(this.opt.knots, this.opt.gust); this.kite = new Kite(this.opt.kite, this.opt.kiteSpec); this.fit(this.opt);
     this.t = 0; this.acc = 0; this.events = []; this.reset();
   }
+  fit(o) { this.bd = { ...BOARD0, ...o.boardSpec }; this.hn = { ...HARN0, ...o.harness }; }
   configure(o) {
-    Object.assign(this.opt, o);
+    Object.assign(this.opt, o); if (o.kiteSpec) { this.kite.spec = { ...KITE0, ...o.kiteSpec }; this.kite.resize(this.opt.kite); } if (o.boardSpec || o.harness) this.fit(this.opt);
     if (o.waves != null) this.waves.set(o.waves);
     if (o.knots != null) this.wind.knots = o.knots; if (o.gust != null) this.wind.gust = o.gust;
     if (o.kite != null) this.kite.resize(o.kite);
@@ -77,16 +82,18 @@ export class Sim {
     this.steer = approach(this.steer, assistSteer(k, raw, this.park, help, app, back), 18, dt);
 
     // ---- the kite
+    k.unhooked = this.unhooked;
     const wind = this.wind.at(k.pos, this.t), Fk = k.down ? V() : k.aero(wind, this.steer, this.sheet, dt, Math.max(this.sheet, .8 * this.spill)), limp = walk ? .3 : this.mode === 'crash' ? .45 : this.mode === 'swim' ? drag ? .5 : .8 : 1;
     if (this.flag) { Fk.x *= .1; Fk.y = Fk.y * .1 - 70; Fk.z *= .1; if (k.down) this.flag = false; }   // you let go: only the leash holds it and it drops
     if (limp < 1) { const lift = dot(Fk, k.n); if (lift > 0) { Fk.x -= k.n.x * lift * (1 - limp); Fk.y -= k.n.y * lift * (1 - limp); Fk.z -= k.n.z * lift * (1 - limp); } }   // bar let go
     Fk.y -= k.mass * G;
 
     // ---- the rider, everything except the line
+    if (SPOT.barge) tickSpot(this.t); if (SPOT.current && (this.mode === 'ride' || this.mode === 'swim')) this.pos.x += SPOT.current * dt;   // the river carries you
     this.waves.at(this.pos.x, this.pos.z, this.t, this.surf); this.waves.at(this.pos.x, this.pos.z, this.t, this.swell, LONG);
     const s = this.surf; let F = V(0, -M * G, 0);
     // in the shallows the bottom comes up through the water; past the waterline it is sand all the way
-    this.gy = shoreLine(this.pos.z) - this.pos.x < 60 ? ground(this.pos.x, this.pos.z) : -9; { const dk = deck(this.pos.x, this.pos.z); this.onDeck = dk > -9 && this.pos.y - STAND > dk - .55; if (this.onDeck) this.gy = dk; } this.depth = s.y - this.gy;
+    this.gy = nearLand(this.pos.x, this.pos.z) ? ground(this.pos.x, this.pos.z) : -9; { const dk = deck(this.pos.x, this.pos.z); this.onDeck = dk > -9 && this.pos.y - STAND > dk - .55; if (this.onDeck) this.gy = dk; } this.depth = s.y - this.gy;
     if (this.depth < 0) for (const w of [s, this.swell]) { w.y = this.gy; w.vx = w.vy = w.vz = 0; w.n = V(0, 1, 0); }
     const airW = this.wind.at(this.pos, this.t), rel = sub(airW, this.vel);
     F = mad(F, rel, .5 * 1.225 * .55 * len(rel));
@@ -135,32 +142,32 @@ export class Sim {
     const dig = clamp(inp.edge, 0, 1) * (pro || inp.load ? 1 : smooth(4, 6.5, sp)), flat = clamp(-inp.edge, 0, 1), loading = inp.load ? 1 : 0;
     this.edge = approach(this.edge, clamp(.5 + .5 * Math.max(dig, loading * .8) - .42 * flat + .2 * Math.abs(inp.turn), .06, 1), 7, dt);
     // carving. Right turn = +heading; "upwind" is the turn away from +X
-    let turn = clamp(inp.turn, -1, 1) * (1.15 + .5 * smooth(2, 9, sp));
+    let turn = clamp(inp.turn, -1, 1) * (1.15 + .5 * smooth(2, 9, sp)) * this.bd.turn;
     // you choose the course and the board keeps it. Digging in climbs towards the wind, a flat board bears away
     const beam = side * Math.PI / 2, upw = a => wrapPi(a - beam) * side;      // angle above straight across the wind
     if (inp.turn) this.course = this.heading + this.carve * .12;
     else {
       const u = upw(this.course); let v = u;
-      if (dig) v = approach(u, Math.max(u, .54), 1.6 * dig, dt); else if (flat) v = approach(u, Math.min(u, -.45), .8 * flat, dt);
+      if (dig) v = approach(u, Math.max(u, this.bd.point), 1.6 * dig, dt); else if (flat) v = approach(u, Math.min(u, -.45), .8 * flat, dt);
       if (!pro) { v = clamp(v, -1.05, .72); if (sp < 6.2 && v > .06 && !inp.load) v -= dt * .30 * smooth(6.2, 4.2, sp); }   // too slow to point this high: ease off to keep moving
       this.course = beam + side * v; turn += clamp(wrapPi(this.course - this.heading) * 3, -.9, .9);
     }
     this.carve = approach(this.carve, turn, 9, dt); this.heading = wrapPi(this.heading + this.carve * dt);
     // sideways grip of the edge
-    const cap = (70 + 110 * smooth(2, 5.5, sp) + 12 * sp * sp + 11 * Math.max(0, Math.abs(vr) - 2) ** 2) * (.25 + .95 * this.edge), latWant = -M * vr * 28, lat = clamp(latWant, -cap, cap);
+    const cap = (70 + 110 * smooth(2, 5.5, sp) + 12 * sp * sp + 11 * Math.max(0, Math.abs(vr) - 2) ** 2) * (.25 + .95 * this.edge) * this.bd.grip * (1 + this.hn.edge), latWant = -M * vr * 28, lat = clamp(latWant, -cap, cap);
     this.slip = approach(this.slip, Math.abs(vr), 8, dt); this.latForce = lat;
     F = mad(F, r, lat);
     // planing drag, plus a big penalty for ploughing below planing speed
-    const plough = 90 * smooth(5, 1.5, sp) * smooth(0, 1, Math.abs(vf));
-    const drag = 46 + 1.35 * vf * vf + .025 * Math.max(0, vf - 10) ** 3 + .1 * Math.abs(lat) + plough + 22 * dig + 22 * Math.abs(this.carve) * sp;
+    const B = this.bd, plough = B.plough * smooth(5, 1.5, sp) * smooth(0, 1, Math.abs(vf));
+    const drag = B.drag + B.drag2 * vf * vf + .025 * Math.max(0, vf - 10) ** 3 + .1 * Math.abs(lat) + plough + 22 * dig + 22 * Math.abs(this.carve) * sp;
     F = mad(F, f, -Math.sign(vf) * Math.min(drag, Math.abs(vf) * M * 8));
     // water holds the board up; a dug-in edge also holds it down, which is what lets tension build before a jump
-    const hold = this.edge > .35 && sp > 4 ? (120 + 62 * sp) * smooth(.2, .95, this.edge) : 60;
+    const hold = this.edge > .35 && sp > 4 ? (120 + 62 * sp) * B.hold * (1 + this.hn.edge) * smooth(.2, .95, this.edge) : 60;
     const b = this.swell, tgt = b.y + STAND, w = 9;                 // the body rides the long waves; the knees take the short ones
-    const legs = 480 * smooth(3, 8, sp);                         // knees soak up chop
+    const legs = B.chop * smooth(3, 8, sp);                         // knees soak up chop
     let N = M * (w * w * (tgt - this.pos.y) - 1.6 * w * (this.vel.y - this.surfRise(b))) + M * G * .9;
     const past = this.kite.tension > 1200 ? -this.kite.clock * side : 0, slipOut = smooth(pro ? .5 : -.25, pro ? 1 : .10, past);   // hold on too long after 12 and the edge breaks free; much sooner on Rookie
-    const dugIn = loading * smooth(2, 6, sp) * (420 + 1550 * smooth(.08, .5, this.load) * (1 - slipOut));   // a loaded edge stays in the water over chop, so the pull builds until you let go
+    const dugIn = loading * smooth(2, 6, sp) * (420 + 1550 * smooth(.08, .5, this.load) * (1 - slipOut)) * B.hold;   // a loaded edge stays in the water over chop, so the pull builds until you let go
     const grip = Math.max(hold, legs) + dugIn;
     // the board leaves the water for three reasons only: a pop, a kite that lifts more than you weigh, or a really big wave
     this.lift = approach(this.lift, this.kite.tension * this.kite.n.y - M * G * 1.04, 14, dt); const calm = !pro && !inp.load && (this.opt.school || this.t - (this.moveT ?? -9) > .8) ? (this.opt.school ? 9000 : 1700) : 0;   // moved gently, the kite does not take you with it. In the first steps of the lesson it never does
@@ -172,7 +179,7 @@ export class Sim {
     else if (this.load > .08) {
       const slope = clamp(this.surfRise(s), -1.2, 2);                // popping off the face of a wave helps
       const late = (this.kite.clock * side - .36) / .2, timing = pro && !this.unhooked ? lerp(.42, 1.06, Math.exp(-late * late)) : 1;   // Pro: the best moment is short, just before the kite reaches 12
-      const pop = this.load * (1.4 + 2.0 * tense + .06 * sp) * timing + Math.max(0, slope) * .5;
+      const pop = B.pop * this.load * (1.4 + 2.0 * tense + .06 * sp) * timing + Math.max(0, slope) * .5;
       this.vel.y = Math.max(this.vel.y, this.surfRise(s)) + pop; this.pos.y = Math.max(this.pos.y, s.y + STAND) + .06; this.why = 'pop'; this.takeoff(pop);
     } else this.load = 0;
     return F;
@@ -180,9 +187,10 @@ export class Sim {
   // hooked in, the harness carries the kite. Unhooked your arms do, the bar cannot be let out, and they tire
   hooking(inp, dt) {
     const T = this.kite.tension; if (inp.pass && !this.hookHeld && (this.mode === 'ride' || this.height < 1.5)) this.hookT = this.t; this.hookHeld = !!inp.pass; const want = this.mode === 'ride' && this.t - (this.hookT ?? -9) < 1.2; if (want) this.hookT = -9;   // pressed in a hop off a wave: it still counts when you are back down
-    if (!this.unhooked) { this.arms = Math.min(1, this.arms + dt / 6); if (want && this.opt.pro && !inp.load && !this.kite.down) { const why = this.arms < .3 ? 'arms' : T > 950 ? 'pull' : ''; if (why) this.emit('hookfail', { why }); else { this.unhooked = true; this.emit('unhooked'); } } return; }
+    if (!this.unhooked) { this.arms = Math.min(1, this.arms + dt / 6); if (want && this.opt.pro && !inp.load && !this.kite.down) { const why = this.arms < .3 ? 'arms' : T > 950 ? 'pull' : ''; if (why) this.emit('hookfail', { why }); else { this.unhooked = true; this.hookIn = 0; this.emit('unhooked'); } } return; }
     this.arms = clamp(this.arms - dt * (.02 + Math.max(0, T - 350) / 6000 + Math.max(0, T - 1600) / 900), 0, 1);
-    if (want) { if (T < 950) { this.unhooked = false; this.emit('hooked'); } else this.emit('hookfail', { why: 'pull' }); }
+    if (want) { if (T < 950) this.hookIn ||= this.t + this.hn.rehook; else this.emit('hookfail', { why: 'pull' }); }
+    if (this.hookIn && this.t > this.hookIn) { this.hookIn = 0; this.unhooked = false; this.emit('hooked'); return; }
     if (this.arms <= 0) { this.unhooked = false; this.arms = .2; this.flag = true; this.emit('letgo'); if (this.mode === 'ride' || this.mode === 'air') this.crash('Arms gave out', this.mode === 'air' ? { jump: this.jump, air: this.t - this.airStart.t, dist: 0, impact: 0, tilt: 0, yawE: 0, quality: 0, side: 1, startSide: 1, roll: this.roll, yaw: this.yaw } : {}); }
   }
   surfRise(s) {                                                    // how fast the surface under a moving board rises
@@ -211,7 +219,7 @@ export class Sim {
     const dark = inp.grabF && inp.grabB; this.rollIn = rollIn; this.yawIn = yawIn;
     this.slide = approach(this.slide, dark ? 1 : 0, 5, dt);
     if (dark) this.rollV = approach(this.rollV, clamp(wrapPi(Math.PI * .8 * Math.sign(this.roll || 1) - this.roll) * 5, -5, 5), 8, dt);
-    else if (rollIn) this.rollV = approach(this.rollV, rollIn * (this.unhooked ? 8 : 5), this.unhooked ? 9 : 5, dt);   // unhooked you are up for a second at most
+    else if (rollIn) this.rollV = approach(this.rollV, rollIn * (this.unhooked ? 8 : 5) * this.hn.rot * this.bd.spin, this.unhooked ? 9 : 5, dt);   // unhooked you are up for a second at most
     else {
       // let go of the key and the body finishes the turn it is in; Pro leaves far more of that to you
       const ahead = this.roll + this.rollV * .22, goal = Math.round(ahead / TAU) * TAU;
@@ -220,13 +228,13 @@ export class Sim {
       if (!pro) this.rollV = approach(this.rollV, want, 7, dt); else if (Math.abs(off) < SET && Math.abs(this.rollV) < 1.8) this.rollV = approach(this.rollV, clamp(off * 4, -4, 4), 6, dt); else this.rollV *= Math.exp(-dt * (inp.load ? 3.2 : .2));
     }
     this.roll += this.rollV * dt;
-    if (yawIn) this.yawV = approach(this.yawV, yawIn * 5.2, 5, dt);
+    if (yawIn) this.yawV = approach(this.yawV, yawIn * 5.2 * this.hn.rot * this.bd.spin, 5, dt);
     else {
       const off = Math.round((this.yaw + this.yawV * .15) / Math.PI) * Math.PI - this.yaw;
       if (!pro) this.yawV = approach(this.yawV, clamp(off * 6, -6, 6), 7, dt); else if (Math.abs(off) < .5 && Math.abs(this.yawV) < 2.2) this.yawV = approach(this.yawV, clamp(off * 4, -4, 4), 6, dt); else this.yawV *= Math.exp(-dt * (inp.load ? 3.2 : .3));
     }
     // unhooked, Pro only: a full turn under the bar while it goes round behind your back
-    if (pro && inp.pass && !this.pass && !this.passHeld && !grabbing && this.jump.peak > 2.5) { this.pass = 1e-4; this.passDir = inp.turn ? Math.sign(inp.turn) : this.airStart.side; } this.passHeld = !!inp.pass;
+    if (pro && this.hn.pass && inp.pass && !this.pass && !this.passHeld && !grabbing && this.jump.peak > 2.5) { this.pass = 1e-4; this.passDir = inp.turn ? Math.sign(inp.turn) : this.airStart.side; } this.passHeld = !!inp.pass;
     if (this.pass) { const p = this.pass, q = Math.min(1, p + dt / 1.0), e = x => x * x * (3 - 2 * x), dy = (e(q) - e(p)) * TAU * this.passDir; this.pass = q; this.yaw += dy - this.yawV * dt; this.jump.passYaw += dy; this.yawV = 0; if (q >= 1) { this.pass = 0; this.jump.passes++; this.emit('passed'); } }
     if (Math.abs(this.rollV) > 1.4 && this.jump.rollVy == null && Math.abs(this.roll) > .25) { this.jump.rollVy = this.vel.y; this.jump.rollH = this.height; } if (this.boardOff > .85) this.jump.offYaw += Math.abs(this.yawV) * dt;
     this.yaw += this.yawV * dt;
@@ -286,7 +294,7 @@ export class Sim {
     if (inp.load && !this.held && this.modeT > .25 && this.depth < .6) { this.held = true; return this.startLeap(3.9 + .16 * Math.abs(this.walkV), inp); } this.held = !!inp.load && (this.held || this.modeT > .25);   // a press just before or after landing is remembered
     this.walkV += clamp(w - this.walkV, -(Math.abs(w) < .1 ? 8.5 : 6) * dt, 5.2 * dt); this.carve = approach(this.carve, inp.turn * 2.3, 10, dt); this.heading = wrapPi(this.heading + this.carve * dt); this.course = this.heading;
     const f = this.fwd; this.vel.x = f.x * this.walkV; this.vel.z = f.z * this.walkV;
-    let x = this.pos.x + this.vel.x * dt; const z = this.pos.z + this.vel.z * dt; x = Math.min(x, shoreLine(z) + WALK);
+    let x = this.pos.x + this.vel.x * dt, z = this.pos.z + this.vel.z * dt; x = Math.min(x, shoreLine(z) + WALK); { const q = walls(x, z, !!this.gear); if (q) { const k = Math.hypot(q.x - this.pos.x, q.z - this.pos.z) / Math.max(1e-6, Math.abs(this.walkV) * dt); x = q.x; z = q.z; if (k < .5) this.walkV *= Math.exp(-dt * 14 * (1 - k)); } }
     const on = (a, b) => { const dk = deck(a, b); return dk > -9 && this.pos.y - STAND > dk - .55 ? dk : ground(a, b); }, gy = on(x, z); if (this.pos.y - STAND - gy > .45) return this.startLeap(0, inp); if (!this.onDeck && this.walkV > 3.6 && this.modeT > .3 && this.gyWas != null && (this.gyWas - gy) / dt > 3.1 && this.gyWas - gy < .06) { this.gyWas = null; return this.startLeap(.6, inp); } this.gyWas = gy; const gx = this.onDeck ? 0 : (ground(x + .5, z) - ground(x - .5, z)), gz = this.onDeck ? 0 : ground(x, z + .5) - ground(x, z - .5), gl = Math.hypot(gx, 1, gz); this.gn = V(-gx / gl, 1 / gl, -gz / gl); const y = approach(this.pos.y, gy + STAND, 16, dt); this.vel.y = clamp((y - this.pos.y) / dt, -4, 4); this.pos = V(x, y, z); this.walkD += this.walkV * dt; this.clear = this.height = 0; this.load = 0;
   }
   // ---- jumping on foot: your own legs only, the kite just hovers. Every fresh tap adds a full turn, and you finish it before you land
@@ -298,7 +306,7 @@ export class Sim {
   }
   inLeap(inp, dt) {
     if (!inp.load) this.held = false;
-    this.leapT = this.t; const L = this.leap, v = this.lv; v.y -= G * dt; let z = this.pos.z + v.z * dt; const x = Math.min(this.pos.x + v.x * dt, shoreLine(z) + WALK); this.pos = V(x, this.pos.y + v.y * dt, z); this.vel = V(v.x, v.y, v.z); this.walkV = Math.hypot(v.x, v.z) * Math.sign(dot(v, this.fwd) || 1); L.peak = Math.max(L.peak, this.pos.y);
+    this.leapT = this.t; const L = this.leap, v = this.lv; v.y -= G * dt; let z = this.pos.z + v.z * dt, x = Math.min(this.pos.x + v.x * dt, shoreLine(z) + WALK); { const q = walls(x, z, !!this.gear); if (q && this.pos.y - STAND < shopAt(z).y + 1.2) { x = q.x; z = q.z; } } this.pos = V(x, this.pos.y + v.y * dt, z); this.vel = V(v.x, v.y, v.z); this.walkV = Math.hypot(v.x, v.z) * Math.sign(dot(v, this.fwd) || 1); L.peak = Math.max(L.peak, this.pos.y);
     const wet = this.depth > .55, floor = wet ? this.surf.y + .30 : this.gy + STAND, h = Math.max(0, this.pos.y - floor), left = this.leapLeft = (v.y + Math.sqrt(v.y * v.y + 2 * G * h)) / G; this.height = Math.max(0, this.pos.y - STAND - Math.max(this.gy, this.surf.y));
     const e = Math.abs(inp.edge) > .5 ? Math.sign(inp.edge) : 0, a = Math.abs(inp.turn) > .5 ? Math.sign(inp.turn) : 0;
     if (e && e !== L.e && left > .22) L.rollGoal -= e * TAU; if (a && a !== L.a && left > .22) L.yawGoal += a * TAU; L.e = e; L.a = a;
@@ -316,13 +324,18 @@ export class Sim {
     this.mode = 'walk'; this.modeT = 0; this.roll = this.yaw = this.rollV = this.yawV = 0; this.pos.y = this.gy + STAND; this.emit('hopland', data);
   }
   // ---- without the gear: kite landed and board on the sand. You run, jump, swim and climb with your hands free
+  // straight into the kite shop, with the kite landed outside
+  visit() {
+    const s = shopAt(this.pos.z), x = s.x - SHOP.deep - 9, z = s.z - 1; this.act = this.push = this.board = null; this.unhooked = false; this.mode = 'walk'; this.modeT = this.walkV = 0; this.vel = V(); this.roll = this.yaw = this.rollV = this.yawV = 0; this.gear = { x, z, y: ground(x, z), h: 1.9, kx: x + 2, kz: z + 9, ky: ground(x + 2, z + 9) };
+    this.pos = V(s.x + .55, s.y + STAND, s.z + 1.05); this.heading = this.course = 0;
+  }
   toggleGear() {
     if (this.mode !== 'walk') return null; if (this.gear) { if (Math.hypot(this.gear.x - this.pos.x, this.gear.z - this.pos.z) > 3.4) return 'far'; this.gear = null; this.kite.reset(this.pos, 0, this.kite.L); this.park = 0; this.sheet = .1; this.emit('gear', { down: false }); return 'up'; }
-    if (this.onDeck || this.depth > -.12) return 'sand'; const f = this.fwd, x = this.pos.x + f.x * .35 - f.z * -.75, z = this.pos.z + f.z * .35 - f.x * .75, kz = this.pos.z + (f.z >= 0 ? -1 : 1) * 1.5, kx = this.pos.x + 7.5; this.gear = { x, z, y: ground(x, z), h: this.heading + .4, kx, kz, ky: ground(kx, kz) }; this.emit('gear', { down: true }); return 'down';
+    if (this.onDeck || this.depth > -.12) return 'sand'; const f = this.fwd, x = this.pos.x + f.x * .35 - f.z * -.75, z = this.pos.z + f.z * .35 - f.x * .75, s = shopAt(z); let kz = this.pos.z + (f.z >= 0 ? -1 : 1) * 1.5; const kx = this.pos.x + 7.5; if (inShop(kx, kz, 3.6)) kz = s.z + SHOP.wide + 4.4; this.gear = { x, z, y: ground(x, z), h: this.heading + .4, kx, kz, ky: ground(kx, kz) }; this.emit('gear', { down: true }); return 'down';
   }
   tickFree(dt, inp) {
     this.t += dt; this.modeT += dt; const k = this.kite, m = this.mode; k.tension = 0; k.vel = V(); k.down = false; k.yawRate = 0; k.n = V(.2, .98, 0); k.pos = mad(this.pos, k.n, k.L); this.steer = this.load = this.stumbleT = 0; this.sheet = 0; this.up = V(0, 1, 0); this.absorb = 0; this.g = 1; this.edge = .3;
-    this.waves.at(this.pos.x, this.pos.z, this.t, this.surf); const s = this.surf; this.gy = shoreLine(this.pos.z) - this.pos.x < 60 ? ground(this.pos.x, this.pos.z) : -9; const dk = deck(this.pos.x, this.pos.z); this.onDeck = dk > -9 && this.pos.y - STAND > dk - .55; if (this.onDeck) this.gy = dk; this.depth = s.y - this.gy; if (this.depth < 0) { s.y = this.gy; s.vx = s.vy = s.vz = 0; s.n = V(0, 1, 0); }
+    this.waves.at(this.pos.x, this.pos.z, this.t, this.surf); const s = this.surf; this.gy = nearLand(this.pos.x, this.pos.z) ? ground(this.pos.x, this.pos.z) : -9; const dk = deck(this.pos.x, this.pos.z); this.onDeck = dk > -9 && this.pos.y - STAND > dk - .55; if (this.onDeck) this.gy = dk; this.depth = s.y - this.gy; if (this.depth < 0) { s.y = this.gy; s.vx = s.vy = s.vz = 0; s.n = V(0, 1, 0); }
     if (this.push) { this.pos.x += this.push.x * dt; this.pos.z += this.push.z * dt; this.push = mul(this.push, Math.exp(-dt * 7)); if (len(this.push) < .1) this.push = null; }
     if (m === 'leap') this.inLeap(inp, dt); else if (m === 'walk') { this.onFoot(inp, dt); if (this.mode === 'walk' && this.depth > .95) { this.mode = 'swim'; this.modeT = 0; } }
     else if (m === 'swim') this.swimFree(inp, dt); else if (m === 'climb') this.climbing(dt);
@@ -367,7 +380,7 @@ export class Sim {
   // does the board stay on your feet in this fall?
   comesOff(why, d) {
     const o = this.opt; if (o.board === 'off' || this.depth < 1.2 || why === 'Fell over') return false; if (o.board === 'some' && ((d.jump?.peak || 0) < 2 || this.landed < 3 || this.t - this.boardWas < 90)) return false;
-    return this.boardOff > .35 || /^Hit/.test(why) || (d.impact || 0) > (o.pro ? 8.8 : 11) * 1.35 || (d.tilt || 0) > 1.7 || (d.yawE || 0) > 1.1 && this.speed > 9;
+    const k = this.bd.keep / 1.2; return this.boardOff > .35 || /^Hit/.test(why) || (d.impact || 0) > (o.pro ? 8.8 : 11) * 1.35 * k || (d.tilt || 0) > 1.7 * k || (d.yawE || 0) > 1.1 * k && this.speed > 9;
   }
   waterForces(F, s, dt) {
     const depth = s.y + .1 - this.pos.y;
@@ -398,7 +411,7 @@ export class Sim {
         this.heading = wrapPi(-this.heading); this.course = Math.sign(this.heading) * (Math.PI / 2 + .12); this.stance *= -1; this.stanceT = 0; this.vel.z *= .3; this.turnT = this.t; this.emit('transition');
       }
       // too slow to plane and not enough kite to hold you up: the board goes under
-      const held = this.kite.tension * this.kite.n.y / (M * G), f = this.fwd, along = Math.abs(dot(this.vel, f)), across = Math.abs(this.vel.x * f.z - this.vel.z * f.x), under = smooth(3, 1.4, Math.max(along, across * .55)) * smooth(.75, .3, held);
+      const held = this.kite.tension * this.kite.n.y / (M * G), f = this.fwd, along = Math.abs(dot(this.vel, f)), across = Math.abs(this.vel.x * f.z - this.vel.z * f.x), under = smooth(3 * this.bd.sink, 1.4 * this.bd.sink, Math.max(along, across * .55)) * smooth(.75, .3, held);
       this.stallT = clamp((this.stallT || 0) + (under > .02 ? under : -2) * dt, 0, 9); if (this.modeT < .3) this.stallT = 0;
       if (this.stallT > (this.opt.pro ? 1.6 : 2.4)) { this.stallT = 0; this.mode = 'swim'; this.modeT = 0; this.emit('sink'); }
     } else if (this.mode === 'air') { if (this.clear <= 0 && this.modeT > .08) this.land(inp); }
@@ -419,7 +432,7 @@ export class Sim {
     const pro = this.opt.pro, vh = this.speed, impact = Math.max(0, this.surfRise(this.surf) - this.vel.y);
     const tilt = Math.abs(wrapPi(this.roll)), dir = Math.atan2(this.vel.z, this.vel.x);
     let yawE = Math.abs(wrapPi(this.heading + this.yaw - dir)); yawE = Math.min(yawE, Math.PI - yawE); if (vh < 3) yawE *= vh / 3;
-    const soft = inp.load ? 1.5 : 0, lim = (pro ? 8.8 : 11) + soft;
+    const soft = inp.load ? 1.5 : 0, lim = (pro ? 8.8 : 11) + soft + this.bd.land + this.hn.land;
     const tiny = this.t - this.airStart.t < .5 || this.jump.peak < 1.3;
     let why = null;
     if (this.pass) { why = 'Dropped the bar'; if (this.unhooked) this.flag = true; } else if (this.boardOff > .35) why = 'Board still off';
@@ -458,6 +471,6 @@ export class Sim {
     // it drifts to the edge of the window; hold the bar over (or wait, on Rookie) and it lifts off again
     const goal = add(this.pos, mul(norm(V(.55, 0, k.downSide)), k.L * .97)); k.pos = lerpV(k.pos, V(goal.x, wy + .6, goal.z), 1 - Math.exp(-dt * .9));
     k.n = norm(sub(k.pos, this.pos)); k.h = norm(lerpV(k.h, V(-.4, .75, 0), dt * 2)); k.pull = (k.pull || 0) + (Math.abs(inp.steer) > .5 || !this.opt.pro ? dt : -dt * .5);
-    if (k.downT > 1.4 && k.pull > 1.5) { const sd = k.downSide; k.pull = 0; k.reset(this.pos, sd * 1.32, k.L); k.vel = V(this.vel.x, 4, this.vel.z); this.park = sd * .9; this.emit('relaunch'); }
+    if (k.downT > k.spec.wake && k.pull > k.spec.pullT) { const sd = k.downSide; k.pull = 0; k.reset(this.pos, sd * 1.32, k.L); k.vel = V(this.vel.x, 4, this.vel.z); this.park = sd * .9; this.emit('relaunch'); }
   }
 }

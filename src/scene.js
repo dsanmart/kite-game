@@ -3,6 +3,7 @@ import * as THREE from '../vendor/three.module.js';
 import { GLTFLoader } from '../vendor/GLTFLoader.js';
 import { SUN, SUN_COLOR, SKY, skyGLSL, setPhotos } from './render/common.js';
 import { DAYS } from './days.js';
+import { inShop } from './sim/spot.js';
 import { loadMotion } from './render/motion.js';
 import { Marks, buoyGeo } from './render/marks.js';
 import { SeaLife } from './render/sealife.js';
@@ -15,7 +16,11 @@ import { KiteModel } from './render/kiteModel.js';
 import { Spray } from './render/spray.js';
 import { Post } from './render/post.js';
 import { CameraRig } from './camera.js';
+import { ShopModel, MAKER } from './render/shop.js';
+import { KITES, BOARDS, HARNESSES, BRANDS, look } from './gear.js';
+import { kiteShape, paintKite, boardShape, paintBoard } from './render/gearShape.js';
 const V3 = THREE.Vector3, from = o => new V3(o.x, o.y, o.z), clamp = (x, a, b) => Math.min(b, Math.max(a, x)), sm = (a, b, x) => { x = clamp((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); };
+const LAMPS = new V3(-.52, .78, .34).normalize();
 export const QUALITY = {
   low: { people: 8, fft: 128, foam: 512, rings: 150, sectors: 180, puffs: 260, drops: 1200, sprayRate: .55, msaa: 2, shoreZ: 160, others: 3, scale: .8, shadow: 1024 },
   medium: { people: 14, fft: 256, foam: 1024, rings: 220, sectors: 300, puffs: 520, drops: 3200, sprayRate: 1, msaa: 4, shoreZ: 320, others: 5, scale: 1, shadow: 1536 },
@@ -55,7 +60,7 @@ export class World {
     this.fill = new THREE.HemisphereLight(0x8fc4d8, 0x2f7f86, .34); s.add(this.fill);
     this.ocean = new Ocean(r, T.sky, q); s.add(this.ocean.mesh); this.shore = new Shore(T.sky, q); s.add(this.shore.group); this.shore.u.uShadow = this.ocean.u.uShadow; this.shore.u.uShadowM = this.ocean.u.uShadowM; this.shore.near.material.uniforms = this.shore.land.material.uniforms = this.shore.u; this.beach = new Beach(assets, q); s.add(this.beach.group); this.marks = new Marks(); s.add(this.marks.group);
     this.rider = new RiderModel(assets.rider, gear, T); this.rider.dress(...(STYLES[assets.worn] || STYLES.sunset), T); s.add(this.rider.group); this.kite = new KiteModel(gear, T, assets.anchors); s.add(this.kite.group, this.kite.lines.mesh);
-    this.spray = new Spray(T.sky, q, r); s.add(this.spray.group); this.life = new SeaLife(this.spray, q.sprayRate < 1 ? .6 : 1); this.life.stamp = (x, z, r, a) => { const g = this.ocean.toGrid(this.waves, x, z, this.life.t); this.ocean.stamp(g[0], g[1], r, a); }; s.add(this.life.group); this.post = new Post(r, q); this.post.exposure = .80; this.scale = q.scale; this.wake = 0;
+    this.spray = new Spray(T.sky, q, r); s.add(this.spray.group); this.life = new SeaLife(this.spray, q.sprayRate < 1 ? .6 : 1); this.life.stamp = (x, z, r, a) => { const g = this.ocean.toGrid(this.waves, x, z, this.life.t); this.ocean.stamp(g[0], g[1], r, a); }; s.add(this.life.group); this.post = new Post(r, q); this.post.exposure = .80; this.scale = q.scale; this.wake = 0; if (assets.crowd) this.addShop();
   }
   // change the weather: the sky picture is fetched the first time it is needed
   async setDay(id) {
@@ -85,7 +90,13 @@ export class World {
     k.wk = (k.wk || 0) + dt * f * (60 + 170 * hard) * this.spray.k; while (k.wk > 1) { k.wk--; const o = (.6 + 2.4 * hard) * (.4 + .8 * Math.random()), up = (.8 + 3.2 * hard) * (.3 + .8 * Math.random()), c = sp * (.2 + .25 * Math.random()), q = Math.random() * 1.0; if (Math.random() < .42) this.spray.puff.add(tail.x + T.x * q, tail.y, tail.z + T.z * q, side.x * o + T.x * c + r() * .3, up, side.z * o + T.z * c + r() * .3, .07 + .16 * hard * Math.random(), .35 + .4 * Math.random(), .75, 1.5, .5); else this.spray.drop.add(tail.x + T.x * q, tail.y, tail.z + T.z * q, side.x * o * 1.25 + T.x * c + r() * .6, up * 1.15, side.z * o * 1.25 + T.z * c + r() * .6, .004 + Math.random() * .010, .4 + Math.random() * .6, 1, 0, .4); }
     k.wd = (k.wd || 0) + sp * dt; while (k.wd > .2) { k.wd -= .2; const q = Math.random; for (const [a, l, w, v] of [[.10, .15, .10, .8], [-.55, .14 + .1 * r(), .16, .75], [-.8, .30 + .5 * hard * q(), .08 + .14 * q(), .7]]) { const x = b.x + T.x * (a - k.wd) + side.x * l, z = b.z + T.z * (a - k.wd) + side.z * l, g = this.ocean.toGrid(this.waves, x, z, t); this.ocean.stamp(g[0], g[1], w, v); } }
   }
-  async addPeople(crowd) { setPhotos(this.assets.T); this.beach.addCrowd(crowd); this.meet(); await this.warm(); }
+  // what you ride: a kite with its colours and words, a board and a harness. The ones the game starts with are already here
+  wearGear(g, hide) {
+    const l = look(g), text = hide ? '' : l.text, k = g.kite === 'round' && !g.look && !hide ? '' : JSON.stringify([g.kite, l, text]); if (k !== (this.worn?.k ?? '')) { const s = k && kiteShape(KITES[g.kite].shape); this.kite.wear(k ? { ...s, map: paintKite({ ...l, text }, s.struts) } : null); }
+    if (g.board !== this.worn?.b) { const B = BOARDS[g.board]; const b = BRANDS[B.brand]; this.rider.ride({ geo: boardShape(B.shape, B.feet), map: paintBoard(b.c, B.name, g.board, b.name, KITES[MAKER[B.brand]].art, `${Math.round((B.shape.L || 1.38) * 100)} x ${Math.round((B.shape.W || .41) * 100)}`) }); } if (g.harness !== (this.worn?.h ?? 'soft')) this.rider.dye(g.harness === 'soft' ? null : HARNESSES[g.harness].c); this.worn = { k, b: g.board, h: g.harness };
+  }
+  addShop() { this.shop = new ShopModel(this.assets); this.scene.add(this.shop.group); }
+  async addPeople(crowd) { setPhotos(this.assets.T); this.beach.addCrowd(crowd); this.addShop(); this.meet(); await this.warm(); }
   // for a computer that struggles: 0 everything, 1 less spray and slower shadows, 2 no other kiters and fewer people, 3 as little as possible
   ease(n) { this.easy = n; this.spray.k = this.q.sprayRate * [1, .6, .45, .3][n]; if (this.others) this.others.group.visible = n < 2; this.beach.most = [99, 99, 8, 5][n]; }
   // floating marks: the one you started from and, in the lesson, the one to reach
@@ -125,11 +136,13 @@ export class World {
   frame(S, dt, o = {}) {
     this.beach.waves = this.waves;
     const r = this.r; r.info.reset(); const waves = this.waves, tmp = this.tmp || (this.tmp = {}), waveAt = (x, z) => waves.at(x, z, S.t, tmp).y;
-    if (o.wind) this.rider.wind = o.wind / .514; this.rider.update(S, dt); this.rider.group.updateMatrixWorld(true); this.kite.update(S, this.rider, dt); this.rig.update(S, this.rider, dt, waveAt, o.view);
+    if (o.wind) this.rider.wind = o.wind / .514; this.rider.update(S, dt); this.rider.group.updateMatrixWorld(true); this.kite.update(S, this.rider, dt); this.rig.update(S, this.rider, dt, waveAt, o.view, o.shot); { const k = this.indoor = (this.indoor || 0) + ((inShop(this.cam.position.x, this.cam.position.z) ? 1 : 0) - (this.indoor || 0)) * (1 - Math.exp(-dt * 3)), d = DAYS[this.dayId] || DAYS.levante; this.scene.environmentIntensity = d.env * (1 - .42 * k); this.post.exposure = d.exposure * (1 + .34 * k); this.fill.intensity = .34 * d.day + 1.5 * k; this.fill.color.setRGB(.27 + .73 * k, .58 + .26 * k, .66 + .0 * k); this.fill.groundColor.setRGB(.03 + .55 * k, .21 + .16 * k, .24 + .0 * k);
+      // indoors the one light that casts shadows becomes the lamps: the sun fades out as you come in, the lamps fade up
+      const key = this.key = k > .5; this.sun.intensity = key ? 3.4 * (2 * k - 1) : d.sun * (1 - 2 * k); if (key) this.sun.color.setRGB(1, .80, .58); else this.sun.color.setRGB(...d.colour); if (this.shop) { this.shop.u.uKey.value = key ? 1 : 0; if (this.shop.hut && key) this.shop.hut.castShadow = false; } } if (this.shop) { const q = this.shop, w = this.beach.folk?.find(f => f.keeper && Math.abs(f.z - S.pos.z) < 60), y = S.gy ?? 0; q.u.uShadow.value = this.sun.shadow.map?.depthTexture || null; q.u.uShadowM.value.copy(this.ocean.u.uShadowM.value); q.u.uGust.value = .35 + .75 * (o.wind || 15) / 15; q.u.uSunK.value = (DAYS[this.dayId] || DAYS.levante).rain ? 0 : 1; q.update(S.pos, S.t, dt, this.cam.position, o.sel, o.hover, [S.mode === 'walk' ? { x: S.pos.x, y, z: S.pos.z } : null, w && { x: w.x, y: w.y, z: w.z }]); }
     if (o.shift) { const c = this.cam; c.projectionMatrix.elements[8] -= o.shift; c.projectionMatrixInverse.copy(c.projectionMatrix).invert(); }
     { const e = this.cam.matrixWorld.elements; this.az = Math.atan2(-e[10], -e[8]); }
     const cam = this.cam, pel = this.rider.pel; this.kite.lines.u.uPx.value = 2 * Math.tan(cam.fov * Math.PI / 360) / this.post.h;
-    this.sun.target.position.copy(pel); this.sun.position.copy(pel).addScaledVector(SUN, 40); this.sun.target.updateMatrixWorld(); this.sun.updateMatrixWorld();
+    this.sun.target.position.copy(pel); this.sun.position.copy(pel).addScaledVector(this.key ? LAMPS : SUN, 40); this.sun.target.updateMatrixWorld(); this.sun.updateMatrixWorld();
     if (this.rain?.visible) { this.rainU.uT.value = S.t % 1000; if (dt > 0 && this.lastCam) this.rainU.uRel.value.lerp(cam.position.clone().sub(this.lastCam).multiplyScalar(1 / dt).clampLength(0, 25), .2); (this.lastCam ||= new V3()).copy(cam.position); if (dt > 0 && Math.random() < dt * 1.6) this.post.splash(1); }
     if (dt > 0) { this.push = 0; this.boardWater(S, dt); const w = this.ocean.u.uWs.value; w.x += (Math.min(1.25, this.push ? .45 + .9 * this.push : 0) - w.x) * (1 - Math.exp(-dt * (this.push ? 12 : 4))); } this.spray.update(dt, o.wind ?? 14, S.sy, cam.position, pel); this.others?.update(dt, S.t, waves, S.pos, S.mode === 'walk'); for (const b of this.buoys || []) { const s = waves.at(b.x, b.z, S.t, {}), n = new V3(s.n.x * 1.6 + .10, s.n.y, s.n.z * 1.6).normalize(); b.m.position.set(b.x, s.y, b.z); b.m.quaternion.setFromUnitVectors(new V3(0, 1, 0), n); }
     this.ocean.update(S.t, dt, pel, cam.position); this.shore.update(S.t, cam.position); this.beach.update(S, dt, cam.position); this.marks.update(S, waves, S.t); this.life.update(S, waves, this.cam, Math.min(dt, .05));

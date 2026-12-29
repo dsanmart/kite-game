@@ -1,10 +1,12 @@
 <!DOCTYPE html><canvas id=c></canvas><script>
 // Bakes assets/sky.jpg, and with ?day=light or ?day=storm the other two: u = azimuth, v = sqrt(elevation/90deg). Colour is stored as sqrt(radiance/4). Run with tools/bake-sky.cjs
+// ?sun=azimuth,elevation in degrees, &land=0 without Morocco (tools/horizon.py paints other land), &cov= &seed= &cir= change the clouds
 // cov: how much of the sky stays clear, sunK: sun on the clouds, amb: light inside them, dark: grey veil, seed: other clouds, hole: clear patch round the sun
-const DAY={day:{cov:.525,sunK:1,amb:1,dark:0,seed:0,hole:1,cir:1},light:{cov:.590,sunK:1.02,amb:1.05,dark:0,seed:41.3,hole:1,cir:.55},storm:{cov:.385,sunK:.20,amb:.62,dark:.86,seed:17.9,hole:0,cir:1.2}}[new URLSearchParams(location.search).get('day')||'day'],F=x=>x.toFixed(4);
+const DAY={day:{cov:.525,sunK:1,amb:1,dark:0,seed:0,hole:1,cir:1},light:{cov:.590,sunK:1.02,amb:1.05,dark:0,seed:41.3,hole:1,cir:.55},storm:{cov:.385,sunK:.20,amb:.62,dark:.86,seed:17.9,hole:0,cir:1.2}}[new URLSearchParams(location.search).get('day')||'day'],F=x=>x.toFixed(4),Q=new URLSearchParams(location.search);for(const k of ['cov','seed','cir','hole'])if(Q.get(k))DAY[k]=+Q.get(k);
+const SUN0=Q.get('sun')?Q.get('sun').split(',').map(x=>x*Math.PI/180):null,SV=SUN0?[Math.cos(SUN0[0])*Math.cos(SUN0[1]),Math.sin(SUN0[1]),Math.sin(SUN0[0])*Math.cos(SUN0[1])]:[-.60,.285,.75],HL=Math.hypot(SV[0],SV[2]),HV=SUN0?[SV[0]/HL,SV[2]/HL]:[-.62,.78],HR=SUN0?1360*HL/SV[1]:4600;
 const FS=`#version 300 es
 precision highp float; out vec4 o; uniform vec2 res; uniform vec2 off; 
-const vec3 SUN=normalize(vec3(-.60,.285,.75)); const float PI=3.14159265;
+const vec3 SUN=normalize(vec3(${SV.map(F)})); const float PI=3.14159265;
 float h31(vec3 p){p=fract(p*vec3(.1031,.1030,.0973));p+=dot(p,p.yxz+33.33);return fract((p.x+p.y)*p.z);}
 float n3(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*f*(f*(f*6.-15.)+10.);vec2 e=vec2(0,1);
  return mix(mix(mix(h31(i),h31(i+e.yxx),f.x),mix(h31(i+e.xyx),h31(i+e.yyx),f.x),f.y),mix(mix(h31(i+e.xxy),h31(i+e.yxy),f.x),mix(h31(i+e.xyy),h31(i+e.yyy),f.x),f.y),f.z);}
@@ -22,7 +24,7 @@ vec3 atmo(vec3 d,out vec3 Tsun){vec3 p=vec3(0,RE+10.,0);float L=sph(p,d,RA)/24.;
  float hz=1.-exp(-dr*1.1e-5);c+=vec3(.125,.205,.33)*.62*hz+vec3(.34,.36,.37)*.55*pow(1.-clamp(d.y,0.,1.),9.); c*=1.12; return c;}
 // --- cumulus
 float cloud(vec3 p,bool hi){float alt=length(p+vec3(0,RE,0))-RE;float h=(alt-1150.)/1500.;if(h<0.||h>1.)return 0.;vec3 q=p*vec3(1,1.15,1);
- float land=smoothstep(-4000.,16000.,p.x)*.05;float cov=fbm(vec3(p.x,0,p.z)*.00030+vec3(3.7+${F(DAY.seed)},0,8.9),4);float nearSun=exp(-pow(length(p.xz-vec2(-.62,.78)*4600.)/2100.,2.));cov=smoothstep(${F(DAY.cov)}-land,${F(DAY.cov+.165)}-land,cov-${F(.10*DAY.hole)}*nearSun);if(cov<=0.)return 0.;
+ float land=smoothstep(-4000.,16000.,p.x)*.05;float cov=fbm(vec3(p.x,0,p.z)*.00030+vec3(3.7+${F(DAY.seed)},0,8.9),4);float nearSun=exp(-pow(length(p.xz-vec2(${HV.map(F)})*${HR.toFixed(1)})/2100.,2.));cov=smoothstep(${F(DAY.cov)}-land,${F(DAY.cov+.165)}-land,cov-${F(.10*DAY.hole)}*nearSun);if(cov<=0.)return 0.;
  float top=.25+.85*cov;float prof=smoothstep(0.,.05,h)*pow(clamp(1.-h/top,0.,1.),.55);float base=fbm(q*.0021+vec3(1.3,0,4.1),4);
  float thr=mix(.98,.26,sqrt(cov)*prof);float d=(base-thr)*2.4;if(d<=0.)return 0.;if(hi){float w=worley(q*.0058),w2=worley(q*.0135+3.);d-=(.55*w+.30*w2)*.55*(1.1-min(d,1.))*mix(.55,1.,h);d-=.06*fbm(q*.03,2);}
  return clamp(d*2.2,0.,1.);}
@@ -39,6 +41,7 @@ vec3 shade(vec2 fc){vec2 uv=fc/res;float az=uv.x*2.*PI-PI;float el=uv.y*uv.y*PI*
  vec3 q=d/max(d.y,.05);vec2 cp=q.xz*vec2(.9,.35);cp=mat2(.92,.39,-.39,.92)*cp;float ci=fbm(vec3(cp*1.5+fbm(vec3(cp*2.,2.),3)*1.1,1.),6);ci=smoothstep(.50,.82,ci)*smoothstep(.05,.3,d.y)*${F(.8*Math.min(1,DAY.cir))};c=mix(c,c+Ts*vec3(.42,.40,.38)+.05,ci);
  if(${F(DAY.dark)}>0.){float hb=pow(1.-clamp(d.y,0.,1.),7.);float br=fbm(vec3(d.xz/max(d.y,.06)*.55,2.),5);vec3 slate=mix(vec3(.105,.135,.165),vec3(.42,.47,.48),hb)*(.72+.75*br)+vec3(.20,.19,.16)*pow(max(dot(d,SUN),0.),9.);c=mix(c*.35,slate,${F(DAY.dark)});}
  vec4 cl=clouds(d,c,Ts,fc);c=c*cl.a+cl.rgb;
+ if(${Q.get('land')==='0'})return c;
  // Morocco across the strait: towards +Z, swinging to +X
  float c0=1.30;float x=az-c0;float env=smoothstep(-.95,-.25,x)*(1.-smoothstep(.35,.95,x));float hgt=1.7*(.004+.030*pow(ridge(az,4.3,2.),2.2)*(.55+1.1*exp(-pow((x+.10)/.13,2.))+.6*exp(-pow((x-.38)/.10,2.))))*env;float hg2=1.5*(.002+.013*pow(ridge(az,8.,9.),1.6))*env;
  vec3 haze=c;vec3 hzc=atmo(normalize(vec3(d.x,.03,d.z)),Ts);if(${F(DAY.dark)}>0.)hzc=vec3(.36,.41,.43);float e=el;float aa=.00045;

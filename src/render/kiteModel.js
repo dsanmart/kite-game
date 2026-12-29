@@ -20,9 +20,11 @@ export class KiteModel {
     const canopy = new THREE.Mesh(gear.canopy, hook(new THREE.MeshStandardMaterial({ map: tex.kite_color, roughness: .62, side: THREE.DoubleSide }), true));
     const frame = new THREE.Mesh(gear.frame, hook(new THREE.MeshStandardMaterial({ map: tex.kite_color, roughness: .5 }), false)); this.canopy = canopy; this.frame = frame;
     for (const m of [canopy, frame]) { m.frustumCulled = false; this.group.add(m); }
-    const c = a => v(a[0], a[2], -a[1]); this.front = anchors.front.map(c); this.back = anchors.back.map(c);
+    const c = a => v(a[0], a[2], -a[1]); this.own = { canopy: gear.canopy, frame: gear.frame, front: anchors.front.map(c), back: anchors.back.map(c), map: tex.kite_color }; this.front = this.own.front; this.back = this.own.back;
     this.bridle = [v(-1.02, -1.75, .52), v(1.02, -1.75, .52)]; this.p = v(); this.q = new THREE.Quaternion(); this.lines = new Lines(11, 14);
   }
+  // another kite, or your own colours: k = { canopy, frame, front, back, map }, null for the one it came with
+  wear(k) { k ||= this.own; for (const n of ['canopy', 'frame']) { const m = this[n], old = m.geometry; m.geometry = k[n]; if (old !== k[n] && old !== this.own[n]) old.dispose(); m.material.map = k.map; m.material.needsUpdate = true; } if (this.map && this.map !== k.map) this.map.dispose(); this.map = k.map === this.own.map ? null : k.map; this.front = k.front; this.back = k.back; }
   resize(size) { this.size = size; this.group.scale.setScalar(Math.sqrt(size / 9)); }
   update(S, rider, dt) {
     const n = from(S.kn), h = from(S.kh), g = this.group; const l = 1 - Math.exp(-dt * 12), u = this.u;

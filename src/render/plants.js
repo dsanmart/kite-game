@@ -1,6 +1,7 @@
 // What grows behind the beach: grass on the dunes, bushes and umbrella pines on the first slopes. They repeat along the coast and follow you.
 import * as THREE from '../../vendor/three.module.js';
-import { skyGLSL, shoreGLSL, PERIOD } from './common.js';
+import { skyGLSL, shoreGLSL, PERIOD, fl } from './common.js';
+import { SPOT, DUNE } from '../sim/spot.js';
 const rnd = s => { const x = Math.sin(s * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); }, P = PERIOD.toFixed(1);
 export const PLANTS = { low: [260, 500], medium: [800, 1800], high: [1500, 3400] };
 export function plants(u, landGLSL, [nb, ng]) {
@@ -10,7 +11,7 @@ export function plants(u, landGLSL, [nb, ng]) {
   // bushes and pines: cards that face you, with the shape and the leaves worked out per pixel. a: metres inland, along the coast, size, dice
   add(inst([-1, 0, 0, 1, 0, 0, 1, 1, 0, -1, 1, 0], [0, 1, 2, 0, 2, 3], nb, i => { const pine = i % 9 === 0, r = rnd(i + .3); return [pine ? 105 + 330 * r * r : 66 + 420 * Math.pow(r, 1.7), rnd(i + 7.7) * 2048, pine ? 4.2 + 3.2 * rnd(i + 3) : 1.0 + 1.9 * rnd(i + 3) ** 2, (pine ? 1 : 0) + rnd(i + 5) * .98]; }),
     `in vec4 a; uniform vec2 uCam; out vec2 vC; out vec3 vP; flat out vec4 vA; flat out vec3 vR; ${shoreGLSL} ${landGLSL}
-    void main(){ float z = a.y + 2048. * floor((uCam.y - a.y) / 2048. + .5), d = a.x, zz = mod(z, ${P}), dn = exp(-pow((zz - 900.) / 380., 2.)); float keep = step(.36 + dn * .5, vz(vec2(d, zz) / 46., ${(PERIOD / 46).toFixed(4)}) + .25 * a.w * step(a.w, 1.) + .3 * step(1., a.w)); vec3 b = vec3(shoreLine(z) + d, 0., z); if (keep > .5) b.y = land(d, zz) - .12;
+    void main(){ float z = a.y + 2048. * floor((uCam.y - a.y) / 2048. + .5), d = a.x, zz = mod(z, ${P}), dn = ${SPOT.big.high > 9 ? '' : '0. * '}exp(-pow((zz - ${fl(SPOT.big.z)}) / ${fl(SPOT.big.wide + 50)}, 2.)); float keep = step(.36 + dn * .5, vz(vec2(d, zz) / 46., ${(PERIOD / 46).toFixed(4)}) + .25 * a.w * step(a.w, 1.) + .3 * step(1., a.w)); vec3 b = vec3(shoreLine(z) + d, 0., z); if (keep > .5) b.y = land(d, zz) - .12;
       vec3 to = cameraPosition - b; float far = length(to); vec3 r = normalize(vec3(to.z, 0., -to.x)); float s = a.z * keep * smoothstep(1250., 1000., far), h = a.w > 1. ? 1.75 : 1.05; vP = b + r * position.x * s + vec3(0., position.y * s * h, 0.); vC = vec2(position.x, position.y); vA = a; vR = r; gl_Position = projectionMatrix * viewMatrix * vec4(vP, 1.); if (keep < .5) gl_Position = vec4(2., 2., 2., 1.); }`,
     `precision highp float; in vec2 vC; in vec3 vP; flat in vec4 vA; flat in vec3 vR; layout(location=0) out vec4 o; ${skyGLSL} ${light}
     float hh(vec2 p){ p = fract(p * vec2(.1031, .1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.y * 7.13); } float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(hh(i), hh(i + vec2(1,0)), f.x), mix(hh(i + vec2(0,1)), hh(i + 1.), f.x), f.y); }
