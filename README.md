@@ -195,6 +195,8 @@ Every jump is named and scored from what your body and the kite really did. In a
 - **Your ghost.** The best heat you ride at each spot comes back as a pale kiter beside you, with its points at every moment. Beat it and you become the next one. Switch it off in the settings.
 - **Seventeen challenges** you can do anywhere and two more at each spot outside Tarifa, saved in your browser.
 
+<p align="center"><img src="docs/media/ghost.jpg" alt="Riding a heat next to the pale blue ghost of your own best one"><br><sub>Your best heat, riding beside you</sub></p>
+
 ## How it works
 
 - **The kite is a wing, not an animation.** Lift and drag come from the wind it feels, so a kite that moves pulls far harder than one that is parked. The physics runs without graphics, 240 times a second.

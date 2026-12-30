@@ -8,7 +8,7 @@ export class Ocean {
   constructor(r, sky, q) {
     this.r = r; this.chop = new Chop(r, q.fft); this.wu = waveUniforms();
     // tiling foam texture: r = lacy bubbles, g = fine grain, b = soft clumps
-    this.pat = RT(512, 512, { type: THREE.UnsignedByteType, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }); this.pat.texture.anisotropy = 8;
+    this.pat = RT(512, 512, { type: THREE.UnsignedByteType, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }); this.pat.texture.anisotropy = SPOT.reef || SPOT.isle ? 2 : 8;   // calm water at a low angle is what costs most, and there it looks the same with 2
     new Pass(/* glsl */`vec2 h2(vec2 p){ vec3 a = fract(vec3(p.xyx) * vec3(.1031,.1030,.0973)); a += dot(a, a.yzx + 33.33); return fract((a.xx + a.yz) * a.zy); }
       vec2 vor(vec2 p, float n){ vec2 i = floor(p), f = fract(p); float a = 9., b = 9.; for (int y = -1; y < 2; y++) for (int x = -1; x < 2; x++){ vec2 g = vec2(x, y), o = h2(mod(i + g, n) + n); float d = length(g + o - f); if (d < a){ b = a; a = d; } else b = min(b, d); } return vec2(a, b - a); }
       float vn(vec2 p, float n){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(h2(mod(i,n)).x, h2(mod(i+vec2(1,0),n)).x, f.x), mix(h2(mod(i+vec2(0,1),n)).x, h2(mod(i+vec2(1,1),n)).x, f.x), f.y); }
