@@ -9,7 +9,7 @@ const PZ = 170, PE = 1024;                                                // jet
 // a sandbar out at sea, one per jetty: BAR.o along from the jetty, BAR.d out from the waterline. It breaks the waves, so the water behind it is flat
 export let BAR = SPOT.bar;
 // go somewhere else. Everything that reads the spot reads it live; pictures and shaders are made again by a new World
-export function setSpot(id) { spotId = Object.hasOwn(SPOTS, id) ? id : SPOT0; SPOT = SPOTS[spotId]; H = SPOT.shore; OPEN = H.base - Math.max(255, SPOT.bar.d + 75 + 62); BAR = SPOT.bar; DUNE.high = SPOT.dune; for (const k in floors) delete floors[k]; return SPOT; }
+export function setSpot(id) { spotId = Object.hasOwn(SPOTS, id) ? id : SPOT0; SPOT = SPOTS[spotId]; H = SPOT.shore; OPEN = SPOT.isle || SPOT.bed.deep < 4 ? -1e9 : H.base - Math.max(255, SPOT.bar.d + 137, SPOT.barge ? SPOT.barge.d + 60 : 0, SPOT.bridge ? SPOT.bridge.from + SPOT.bridge.step * SPOT.bridge.n + 60 : 0); BAR = SPOT.bar; DUNE.high = SPOT.dune; for (const k in floors) delete floors[k]; return SPOT; }
 export const barAt = (x, z) => { const c = PZ + PE * Math.round((z - PZ) / PE), u = (z - c - BAR.o) / BAR.long, v = (shoreLine(z) - x - BAR.d) / BAR.wide; return { u, v, k: Math.exp(-(u * u * u * u) - v * v) }; };
 // an island: metres above the sea, below -2 where there is none. Its edge wanders, its top is flat with steps down to the beach
 export function isleAt(x, z) { const I = SPOT.isle; if (!I) return -99; const c = PZ + PE * Math.round((z - PZ - I.o) / PE) + I.o, u = (z - c) / I.long, v = (shoreLine(c) - I.d - x) / I.wide, a = Math.atan2(v, u), q = Math.hypot(u, v) * (1 + .10 * Math.sin(a * 3 + 1) + .07 * Math.sin(a * 5 + 2)); if (q > 2) return -99; const sand = 3.2 * Math.exp(-q * q * q * q) - 2.4 * ss(.6, 1.5, q), r = Math.hypot(u * 1.9 + .25, v * 1.7) * (1 + .12 * Math.sin(a * 4)); return sand + (I.high - 1.2) * ss(1, .72, r) * (.9 + .1 * Math.sin(x * .11) * Math.cos(z * .09)); }
@@ -18,7 +18,7 @@ const bed = (x, z) => { const d = shoreLine(z) - x; if (d < 0) return d * .06; c
 export const depthAt = (x, z) => { const h = bed(x, z); return SPOT.isle ? Math.min(h, -isleAt(x, z)) : h; };
 // dry land or shallow enough to stand, anywhere
 export const nearLand = (x, z) => shoreLine(z) - x < 60 || (!!SPOT.isle && isleAt(x, z) > -2);
-export const lagoon = (x, z) => { const d = shoreLine(z) - x; if (d < 4 || d > BAR.d + 32) return 0; const u = barAt(x, z).u; return ss(BAR.d + 4, BAR.d - 14, d) * ss(4, 26, d) * ss(1.25, .72, Math.abs(u)); };
+export const lagoon = (x, z) => { const d = shoreLine(z) - x; if (d < 4 || d > BAR.d + 32) return 0; const u = barAt(x, z).u; return ss(BAR.d + 4, BAR.d - 14, d) * ss(4, 26, d) * ss(1.25, .72, Math.abs(u)) * SPOT.calm; };
 // how much of the waves is left in shallow water: 1 out at sea, 0 on the sand
 export const waveFade = (x, z) => x < OPEN ? 1 : ss(0, 3.2, depthAt(x, z)) * (1 - .90 * lagoon(x, z)) * (SPOT.reef ? 1 + reefAt(x, z) : 1);
 // the swell stands up before it breaks on the reef
@@ -57,6 +57,10 @@ export function solid(x, z) {
   if (Math.abs(o - BUOYS.o) < 1) { const d = shoreLine(c + BUOYS.o) - x, k = Math.round((d - BUOYS.from) / BUOYS.step); if (k >= 0 && k < BUOYS.n && Math.hypot(d - BUOYS.from - k * BUOYS.step, o - BUOYS.o) < BUOYS.r) return { h: BUOYS.high, name: 'buoy' }; }
   return null;
 }
+// the bridge from below: the road, the beams over it and the two towers. True if there is steel at this point
+export function steel(x, y, z) { const B = SPOT.bridge; if (!B || y < B.high - .4) return false; const c = pierAt(z - B.o) + B.o; if (Math.abs(z - c) > 4.5) return false; const d = shoreLine(c) - x; if (d < -28 || d > B.from + B.step * (B.n - 1) + 28) return false; return y < B.high + 6.3 || (y < B.high + 28 && [5, 6].some(k => Math.abs(d - B.from - k * B.step) < 2.4)); }
+// how far along the beach the bridge is: metres, with a sign
+export const toBridge = z => SPOT.bridge ? pierAt(z - SPOT.bridge.o) + SPOT.bridge.o - z : 1e9;
 // what a jump passes over at this spot
 export function below(x, z) { if (x < OPEN) return null; const s = solid(x, z); if (s && s.name !== 'buoy') return s.name; const c = pierAt(z), o = z - c, d = shoreLine(z) - x; if (Math.abs(o - BUOYS.o) < .7 && d > BUOYS.from - 2 && d < BUOYS.from + BUOYS.step * (BUOYS.n - 1) + 2) return 'buoy line'; return depthAt(x, z) < .15 && d > 60 ? 'sandbar' : null; }
 const pierOff = z => z - pierAt(z);

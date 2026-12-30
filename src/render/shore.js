@@ -2,7 +2,7 @@
 import * as THREE from '../../vendor/three.module.js';
 import { SKY, skyGLSL, shoreGLSL, shoreLine, PERIOD, PHOTO, SUN, fl, v3 } from './common.js';
 import { plants, PLANTS } from './plants.js';
-import { ground, SPOT, DUNE } from '../sim/spot.js';
+import { ground, SPOT, DUNE, bargeAt, pierAt, toBridge } from '../sim/spot.js';
 import { CREW, Kiter, act, state } from './kiters.js';
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 const noiseText = () => /* glsl */`
@@ -81,6 +81,12 @@ export class Others {
   }
   // the people have arrived: the nearest kiters become real ones
   meet(crowd, gear, tex, n, splash, stamp, wake) { this.wake = wake; this.real = [0, 1].map(m => Array.from({ length: n }, () => { const x = new Kiter(crowd[m ? 'leo' : 'ana'], gear, tex); x.group.visible = false; this.group.add(x.group); return x; })); this.splash = splash; this.stamp = stamp; this.near = n; }
+  // they know the spot: round the island, never under the bridge, out of the way of the barge
+  clearOf(k, dt) {
+    if (SPOT.bridge) { const b = toBridge(k.z); if (Math.abs(b) < 55 && Math.sign(b) === Math.sign(k.s)) { k.s = -k.s; k.turn = 25; } if (Math.abs(b) < 26) k.z -= Math.sign(b) * dt * 9; }
+    if (SPOT.barge) { const b = bargeAt(k.z), q = k.x - b.x; if (Math.abs(q) < 22 && Math.abs(k.z - b.z) < 75) k.x += dt * 7 * Math.sign(q || 1); }
+    if (SPOT.isle) { const c = pierAt(k.z - SPOT.isle.o) + SPOT.isle.o, u = (k.z - c) / (SPOT.isle.long * 2.1), v = (k.x - shoreLine(c) + SPOT.isle.d) / (SPOT.isle.wide * 2.1); if (u * u + v * v < 1) { k.x += dt * 9 * (v >= 0 ? 1 : -1); if (u * u + v * v < .5 && !k.air) k.x += dt * 14 * (v >= 0 ? 1 : -1); } }
+  }
   update(dt, t, waves, me, foot) {
     const eye = me, order = this.real ? [...this.k.keys()].sort((a, b) => Math.hypot(this.k[a].x - eye.x, this.k[a].z - eye.z) - Math.hypot(this.k[b].x - eye.x, this.k[b].z - eye.z)) : [], live = new Set(), used = [new Set(), new Set()]; for (const i of order) { const k = this.k[i], c = CREW[i % CREW.length]; if (live.size >= this.near || Math.hypot(k.x - eye.x, k.z - eye.z) > (foot ? 75 : live.size ? 100 : 170)) break; const pool = this.real[c.m]; let x = pool.findIndex(q => q.of === i); if (x < 0) x = pool.findIndex((q, j) => !used[c.m].has(j) && !order.slice(0, this.near).includes(q.of)); if (x < 0) x = pool.findIndex((q, j) => !used[c.m].has(j)); if (x < 0) continue; used[c.m].add(x); live.add(i); if (pool[x].of !== i) { pool[x].of = i; pool[x].dressAs(c, i); } k.body = pool[x]; }
     if (this.real) for (const p of this.real) for (const x of p) x.group.visible = live.has(x.of); const gone = new THREE.Matrix4().makeScale(0, 0, 0);
@@ -89,7 +95,7 @@ export class Others {
       // now and then they carve round and ride back the other way: hd goes from one side to the other through downwind
       k.turn -= dt; if (k.turn < 0 && k.a?.mode === 'ride') { k.turn = 26 + 34 * Math.random(); k.s = -k.s; k.next = Math.max(k.next, 5); } k.hd ??= k.s; const h0 = k.hd; k.hd += clamp(k.s - k.hd, -dt * .85, dt * .85); k.carve = Math.abs(k.hd - h0) / Math.max(dt, .001); k.x += Math.sqrt(Math.max(0, 1 - k.hd * k.hd)) * k.v * .7 * (k.pace ?? 1) * dt;
       k.z += k.hd * k.v * (k.pace ?? 1) * dt; k.x += dt * (.4 * Math.sin(t * .05 + i)); if (k.z - me.z > 420) { k.s = -1; } if (k.z - me.z < -420) { k.s = 1; } if (k.z - me.z > 900) k.z -= 1300; if (k.z - me.z < -900) k.z += 1300;
-      if (Math.abs(k.x - me.x) < 22 && Math.abs(k.z - me.z) < 60) k.x += dt * 4 * (1 - Math.abs(k.x - me.x) / 22) * Math.sign(k.x - me.x || 1); if (k.x - me.x > 340) k.x -= 520; if (k.x - me.x < -260) k.x += 520; k.x = Math.min(k.x, shoreLine(k.z) - 60);
+      if (Math.abs(k.x - me.x) < 22 && Math.abs(k.z - me.z) < 60) k.x += dt * 4 * (1 - Math.abs(k.x - me.x) / 22) * Math.sign(k.x - me.x || 1); if (k.x - me.x > 340) k.x -= 520; if (k.x - me.x < -260) k.x += 520; k.x = Math.min(k.x, shoreLine(k.z) - 60); if (SPOT.bridge || SPOT.barge || SPOT.isle) this.clearOf(k, dt);
       k.next -= dt; waves.at(k.x, k.z, t, s); const a = act(k, i, t, dt, s), h = a.h; const ck = k.air ? .15 : .82 + .05 * Math.sin(t + i); k.ck += (ck - k.ck) * (1 - Math.exp(-dt * 2));
       const y = s.y + .06 + h; e.set(k.x, y, k.z); q.setFromAxisAngle(Y.set(0, 1, 0), k.s > 0 ? 0 : 0); m.compose(e, q, X.set(1, 1, k.s)); for (const b of this.body) b.setMatrixAt(i, live.has(i) ? gone : m);
       const n = Y.set(.36, Math.cos(k.ck), k.hd * Math.sin(k.ck)).normalize(); const px = k.x + .3, py = y + .95, pz = k.z; e.set(px + n.x * 24, py + n.y * 24, pz + n.z * 24); Z.set(k.air ? 1 : .55, k.air ? 0 : -.2, k.air ? 0 : -k.hd * .5).addScaledVector(n, -Z.dot(n)).normalize(); X.crossVectors(n, Z); m.makeBasis(X, n, Z).setPosition(e); this.can.setMatrixAt(i, m); this.fr.setMatrixAt(i, m);

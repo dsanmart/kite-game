@@ -1,3 +1,10 @@
+const place = async ({ p, shot, run, G }, id) => {
+  const t0 = Date.now(); await p.click(`[name=spot][value=${id}] + span`, { force: true }).catch(() => p.evaluate(v => document.querySelector(`[name=spot][value=${v}]`).click(), id)); await p.waitForFunction(v => __game.spot === v && !document.body.classList.contains('away'), id, { timeout: 60000 }); console.log('there in', ((Date.now() - t0) / 1000).toFixed(1), 's'); await run(.6, 1 / 30, 2); await shot('menu');
+  await p.click('#bFree'); await run(9); const a = await G("(()=>{const S=__game.sim;return {mode:S.mode,x:S.pos.x|0,z:S.pos.z|0,v:+S.speed.toFixed(1)}})()"); console.log(JSON.stringify(a)); if (!/ride|air/.test(a.mode)) throw new Error('not riding: ' + a.mode); await shot('ride');
+  await p.keyboard.press('KeyM').catch(() => {}); await run(.5, 1 / 30, 2); await p.keyboard.press('KeyM').catch(() => {});
+  await p.keyboard.press('Escape'); await p.click('#bMenu').catch(() => {}); await run(.3, 1 / 30, 1); await p.click('#bShop'); await p.waitForFunction("__game.screen==='shop'", null, { timeout: 40000 }); await run(1.5, 1 / 30, 3); await shot('shop'); const k = await G("[document.querySelector('#shSay b').textContent, document.querySelector('#shLine').textContent, __game.set.spot]"); console.log(k.join(' | '));
+  const miss = await G(`(async()=>{const L=await import('/src/lines.js'),{SPOTS}=await import('/src/spots.js'),m=await (await fetch('/assets/voice.json')).json(),w=L.voiceOf(SPOTS['${id}'].keeper);return L.flat(L.keeperOf('${id}')).filter(t=>!m[w]?.[L.key(t)]).concat(L.LOCAL['${id}'].filter(t=>['ana','leo','mara','tom'].some(n=>!m[n+'_${id}']?.[L.key(t)])))})()`); if (miss.length) throw new Error('not recorded: ' + miss.slice(0, 4).join(' | '));
+};
 module.exports = {
   async menu({ p, shot, run }) { await run(1.5); await shot(0); await p.click('#bKeys'); await p.waitForTimeout(500); await shot(1); await p.click('#bGo'); },
   async free({ p, shot, run, G, W, H }) {
@@ -72,6 +79,13 @@ module.exports = {
     await G('__live(5500)'); const quiet = await G('__live(1200)'); await p.keyboard.press('Digit2'); const talk = await G('__live(2500)'); console.log('quiet', JSON.stringify(quiet), 'talking', JSON.stringify(talk)); if (talk.lips < .25 || talk.moves < 8) throw new Error('the lips do not move'); if (talk.rms < quiet.rms * 1.5) throw new Error('the voice is lost in the room'); await run(.4, 1 / 30, 2); await shot('talking');
     await p.keyboard.press('Escape'); await p.keyboard.press('Escape'); await p.click('#bFree'); await G('__live(3000)'); const ride = await G('__live(2500)'); const said = await G("(()=>{const s=__game.sound;return s.speak('rider','Woohoo!',null,1,'rider',.8)})()"), woo = await G('__live(700)'); console.log('riding', ride.rms, 'woohoo', said.toFixed(2) + ' s', woo.rms); if (!said) throw new Error('the rider is silent'); console.log('loops', await G("Object.entries(__game.sound.L).map(([k,v])=>k+' '+v.g.gain.value.toFixed(2)).join(', ')"));
   },
+  // the lesson where most people should have it
+  async learndakhla(o) { await o.p.evaluate(() => document.querySelector('[name=spot][value=dakhla]').click()); await o.p.waitForFunction("__game.spot==='dakhla'&&!document.body.classList.contains('away')", null, { timeout: 60000 }); return module.exports.learn(o); },
+  // each spot away from home, through the menu: its pictures arrive, you ride there, and whoever keeps the shop talks to you
+  async dakhla(o) { return place(o, 'dakhla'); },
+  async capetown(o) { return place(o, 'capetown'); },
+  async lemorne(o) { return place(o, 'lemorne'); },
+  async hoodriver(o) { return place(o, 'hoodriver'); },
   // walk in from the beach: with a kite in the air the door is as far as you get
   async walkin(o) {
     const { p, shot, run, G } = o, at = await onFoot(o, false); await G('__game.world.shop.load()'); const act = () => G("document.getElementById('act').classList.contains('on') ? document.getElementById('act').textContent : ''"), u = () => G('(()=>{const g=__game,s=__spot.shopAt(0);return +(g.S.pos.x-s.x).toFixed(2)})()');

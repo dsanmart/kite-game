@@ -2,6 +2,7 @@
 // the kite, the lines and the board are made from noise and simple waves. Until the recordings are in, noise stands in for them.
 // Things have a place, so you hear where they are. The same code runs on an offline context, which is how test/sound.cjs measures it.
 import { key } from './lines.js';
+import { spotId } from './sim/spot.js';
 const BASE = new URL('../assets/', import.meta.url).href;
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x)), sm = (a, b, x) => { x = clamp((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); }, R = (a, b) => a + Math.random() * (b - a), hz = n => 440 * Math.pow(2, (n - 69) / 12);
 export class Sound {
@@ -23,7 +24,7 @@ export class Sound {
   voice(who) { return this.V[who] ||= Promise.all([this.words ||= fetch(BASE + 'voice.json').then(r => r.json()), this.sound(`voice_${who}.mp3`)]).then(([m, b]) => { this.V[who].b = b; this.V[who].m = m[who]; }).catch(() => { setTimeout(() => { delete this.V[who]; }, 20000); }); }
   // say a line. at: where the speaker is, f: whose mouth moves. Gives back how long it takes, 0 when it is not here yet
   speak(who, text, at, rate = 1, f = null, g = 1) {
-    if (!this.ready || !this.vol || !this.voices) return 0; const v = this.V[who]; if (!v?.b) { this.voice(who); return 0; } const e = v.m?.[key(text)]; if (!e) return 0; const c = this.c, w = this.place(at, 4.5); if (w.k < .05) return 0; this.hush(f || who);
+    if (!this.ready || !this.vol || !this.voices) return 0; const more = this.V[who + '_' + spotId], v = more?.m?.[key(text)] ? more : this.V[who]; if (!v?.b) { this.voice(who); return 0; } const e = v.m?.[key(text)]; if (!e) return 0; const c = this.c, w = this.place(at, 4.5); if (w.k < .05) return 0; this.hush(f || who);
     const s = c.createBufferSource(), h = c.createGain(), p = c.createStereoPanner(), a = c.createAnalyser(), t = c.currentTime; s.buffer = v.b; s.playbackRate.value = rate; h.gain.value = 1.9 * g * w.k * this.voices; p.pan.value = w.pan * .8; a.fftSize = 512; s.connect(a).connect(h).connect(p).connect(this.bus); if (this.dry) p.connect(this.dry); s.start(t, e[0], e[1] + .05); const d = e[1] / rate; this.who.set(f || who, { s, a, h, until: t + d, b: new Float32Array(512) }); return d;
   }
   hush(f) { const o = this.who.get(f); if (!o) return; this.who.delete(f); try { o.h.gain.setTargetAtTime(0, this.c.currentTime, .03); o.s.stop(this.c.currentTime + .15); } catch { /* it had already finished */ } }

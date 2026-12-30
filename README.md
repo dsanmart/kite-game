@@ -1,6 +1,6 @@
 <h1 align="center">Levante</h1>
 
-<p align="center"><b>Big air kitesurfing in Tarifa, in a browser tab.</b><br>
+<p align="center"><b>Big air kitesurfing in a browser tab. Five spots around the world.</b><br>
 Your mouse is the control bar. The rest is wind, timing and nerve.</p>
 
 <p align="center"><img src="docs/media/hero.jpg" alt="A kitesurfer edging hard past the hills of Tarifa, spray flying off the board"></p>
@@ -8,7 +8,7 @@ Your mouse is the control bar. The rest is wind, timing and nerve.</p>
 <p align="center"><a href="https://dsanmart.github.io/kite-game/"><b>▶ Play it now</b></a><br><sub>On a computer, with a mouse and keyboard or a gamepad</sub></p>
 
 <p align="center">
-<a href="#run-it">Run it</a> · <a href="#controls">Controls</a> · <a href="#tricks">Tricks</a> · <a href="#the-beach">The beach</a> · <a href="#how-it-works">How it works</a> · <a href="#develop">Develop</a>
+<a href="#run-it">Run it</a> · <a href="#controls">Controls</a> · <a href="#tricks">Tricks</a> · <a href="#five-spots">Spots</a> · <a href="#the-beach">The beach</a> · <a href="#how-it-works">How it works</a> · <a href="#develop">Develop</a>
 </p>
 
 ---
@@ -52,6 +52,33 @@ Hold `Space` to load the edge, throw the kite across the top of the sky, let go.
 <td align="center">Classic</td>
 </tr>
 </table>
+
+## Five spots
+
+You start in Tarifa. Pick another spot in the menu and you are there in a second or two.
+
+<table>
+<tr>
+<td width="50%"><img src="docs/media/spot-dakhla.jpg" alt="Dakhla: standing at the edge of a desert island in a turquoise lagoon"></td>
+<td width="50%"><img src="docs/media/spot-capetown.jpg" alt="Cape Town: Table Mountain across the bay from a wide beach"></td>
+</tr>
+<tr>
+<td align="center"><b>Dakhla.</b> Flat, shallow and steady. The best place to learn, with an island far downwind that you can walk on</td>
+<td align="center"><b>Cape Town.</b> Long swell and hard gusts. The biggest jumps, with Table Mountain over the bay</td>
+</tr>
+<tr>
+<td><img src="docs/media/spot-lemorne.jpg" alt="Le Morne: palms and green mountains behind a white beach"></td>
+<td><img src="docs/media/spot-hoodriver.jpg" alt="Hood River: a steel bridge over a wide, wind-blown river"></td>
+</tr>
+<tr>
+<td align="center"><b>Le Morne.</b> A calm turquoise lagoon, and One Eye breaking on the reef outside it</td>
+<td align="center"><b>Hood River.</b> A gusty river with a barge to jump and a bridge that catches high kites</td>
+</tr>
+</table>
+
+Each spot has its own water, waves, wind days, shopkeeper, challenges and best scores.
+
+Two things are simpler than in real life: the wind always blows at least a little towards the beach, so you can always get back, and the waves break without a barrel. The places are drawn from what they look like, not from maps.
 
 ### Pick your wind
 
@@ -165,7 +192,7 @@ Every jump is named and scored from what your body and the kite really did. In a
 - **Hands and feet:** six grabs, one foot, board-off, board-off 360, dark slide, handle pass.
 - **Unhooked:** raley and S-bend.
 - **Transitions:** the less ground you lose downwind, the more they are worth.
-- **Seventeen challenges** to finish, saved in your browser.
+- **Seventeen challenges** you can do anywhere and two more at each spot outside Tarifa, saved in your browser.
 
 ## How it works
 
@@ -180,18 +207,18 @@ Every jump is named and scored from what your body and the kite really did. In a
 - **The sea meets the sand.** Small waves steepen, curl and break, run up the beach in tongues and leave a mirror behind.
 - **The rider gets wet.** Skin, hair and suit shine when you come out of the sea, then dry on the beach.
 - **You can hear where things are.** Wind, surf, rain, thunder, steps and applause are real recordings placed around you; the kite, its lines and the board are made in code from what they are doing. The shop has the echo of a wooden room. There is optional music that grows with your jumps.
-- **People talk.** Paco, the people on the beach and the rider have voices, and their lips move with them. Turn voices up, down or off in the settings.
+- **People talk.** Paco and the other shopkeepers, the people on the beach and the rider have voices, and their lips move with them. Turn voices up, down or off in the settings.
 - **Models, textures and skies are made by scripts in this repository.** The body starts from the MakeHuman base mesh.
 
 ## Develop
 
 | Where | What |
 |---|---|
-| `src/sim/` | Physics, spot, trick names and scoring. No graphics, runs in Node |
+| `src/sim/` | Physics, the shape of each spot, trick names and scoring. No graphics, runs in Node |
 | `src/render/` | Sea, sky, spray, rider, people, sea life |
-| `src/` | Game flow, camera, controls, display, challenges, wind days, gear and the shop |
+| `src/` | Game flow, camera, controls, display, challenges, spots (`spots.js`), wind days, gear and the shop |
 | `blender/` | Builds the models, the movement and the kite shop with its baked light |
-| `tools/` | Bakes skies, packs models, records the pictures on this page |
+| `tools/` | Bakes skies, paints distant mountains into them (`horizon.py`), records voices, packs models, records the pictures on this page |
 | `test/` | Physics tests, and scenarios played with real keys |
 
 The scenarios and the recorder need [Playwright](https://playwright.dev). The recorder also needs `ffmpeg`.
@@ -208,7 +235,7 @@ node test/play.cjs /tmp free
 node tools/media.cjs jump whale
 ```
 
-Other scenarios: `learn` `heat` `map` `beach` `cue` `camera` `views` `menu` `live` `turns` `jetty` `people` `gear` `ball` `goals` `days` `newtricks` `sealife` `phone` `quality` `sound` `style` `flow` `window` `kiters` `first` `lost` `shop` `walkin` `voice`. `node test/sound.cjs /tmp/sound` records each kind of sound and measures it. After changing anything people say in `src/lines.js`, run `tools/voices.py`. `node tools/gear-bars.mjs` rides every kite and board and prints the bars you see in the shop. After rebuilding a model or a texture, run `node tools/pack-models.mjs` and `python tools/pack-textures.py`.
+Other scenarios: `learn` `heat` `map` `beach` `cue` `camera` `views` `menu` `live` `turns` `jetty` `people` `gear` `ball` `goals` `days` `newtricks` `sealife` `phone` `quality` `sound` `style` `flow` `window` `kiters` `first` `lost` `shop` `walkin` `voice` `dakhla` `capetown` `lemorne` `hoodriver` `learndakhla`. `node test/sound.cjs /tmp/sound` records each kind of sound and measures it. After changing anything people say in `src/lines.js`, run `tools/voices.py`. `node tools/gear-bars.mjs` rides every kite and board and prints the bars you see in the shop. After rebuilding a model or a texture, run `node tools/pack-models.mjs` and `python tools/pack-textures.py`.
 
 ## Credits
 

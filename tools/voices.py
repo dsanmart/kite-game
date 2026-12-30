@@ -4,13 +4,18 @@ import sys, os, json, re, subprocess, numpy as np, soundfile as sf
 from scipy.signal import butter, sosfiltfilt
 from kokoro_onnx import Kokoro
 HERE = os.path.abspath(os.path.join(os.path.dirname(__file__), '..')); MODEL, WORK = sys.argv[1], sys.argv[2]; K = Kokoro(f'{MODEL}/kokoro-v1.0.fp16.onnx', f'{MODEL}/voices-v1.0.bin'); SR = 24000; GAP = .12
-LINES = json.loads(subprocess.check_output(['node', '--input-type=module', '-e', f"""import * as L from '{HERE}/src/lines.js'; import {{ GOALS }} from '{HERE}/src/goals.js'; console.log(JSON.stringify(Object.fromEntries([['folk', L.flat(L.FOLK).concat(GOALS.map(g => g[2] + '.'))], ['keeper', L.flat(L.KEEPER)], ['rider', L.flat(L.RIDER)]].map(([n, a]) => [n, [...new Set(a)].map(t => [L.key(t), t])]))))"""]))
+LINES = json.loads(subprocess.check_output(['node', '--input-type=module', '-e', f"""import * as L from '{HERE}/src/lines.js'; import {{ GOALS }} from '{HERE}/src/goals.js'; console.log(JSON.stringify(Object.fromEntries([['folk', L.flat(L.FOLK).concat(GOALS.map(g => g[2] + '.'))], ['keeper', L.flat(L.KEEPER)], ['rider', L.flat(L.RIDER)], ...Object.keys(L.LOCAL).flatMap(k => [['at_' + k, L.LOCAL[k]], ['keep_' + k, L.flat(L.keeperOf(k))]])].map(([n, a]) => [n, [...new Set(a)].map(t => [L.key(t), t])]))))"""]))
 # who sounds like what: voices mixed by weight, how fast, and how Spanish
 CAST = {
     'paco': ('keeper', {'em_alex': .72, 'am_michael': .28}, .98, 1), 'rider': ('rider', {'am_puck': .7, 'am_fenrir': .3}, 1.06, 0),
-    'ana': ('folk', {'ef_dora': .6, 'af_bella': .4}, 1.06, .6), 'mara': ('folk', {'af_heart': .55, 'bf_emma': .45}, 1.03, 0), 'leo': ('folk', {'am_puck': .55, 'am_liam': .45}, 1.05, 0), 'tom': ('folk', {'bm_george': .6, 'am_santa': .4}, .95, 0) }
+    'ana': ('folk', {'ef_dora': .6, 'af_bella': .4}, 1.06, .6), 'mara': ('folk', {'af_heart': .55, 'bf_emma': .45}, 1.03, 0), 'leo': ('folk', {'am_puck': .55, 'am_liam': .45}, 1.05, 0), 'tom': ('folk', {'bm_george': .6, 'am_santa': .4}, .95, 0),
+    'brahim': ('keep_dakhla', {'am_onyx': .6, 'im_nicola': .4}, .97, .6), 'sipho': ('keep_capetown', {'bm_fable': .5, 'am_fenrir': .5}, 1.0, 0), 'jeanmarc': ('keep_lemorne', {'bm_lewis': .55, 'im_nicola': .45}, 1.0, 0), 'walt': ('keep_hoodriver', {'am_echo': .5, 'am_santa': .5}, .93, 0) }
+# what the people on the beach say only there: a small file each
+for s in ('dakhla', 'capetown', 'lemorne', 'hoodriver'):
+    for n in ('ana', 'mara', 'leo', 'tom'): CAST[f'{n}_{s}'] = (f'at_{s}', *CAST[n][1:])
 # Spanish words are said in Spanish, whoever says them
-ES = {'Hola': 'ˈola', 'Buenas': 'bwˈenas', 'amigo': 'amˈiɣo', 'Suerte': 'swˈeɾte', 'Hasta luego': 'ˈasta lwˈeɣo', 'Hecho': 'ˈetʃo', 'Eso es': 'ˈeso ˈes', 'Vamos': 'bˈamos', 'Levante': 'leβˈante'}
+ES = {'Hola': 'ˈola', 'Buenas': 'bwˈenas', 'amigo': 'amˈiɣo', 'Suerte': 'swˈeɾte', 'Hasta luego': 'ˈasta lwˈeɣo', 'Hecho': 'ˈetʃo', 'Eso es': 'ˈeso ˈes', 'Vamos': 'bˈamos', 'Levante': 'leβˈante',
+    'Salam': 'salˈaːm', 'Labas': 'labˈɛs', 'Bslama': 'bslˈaːma', 'Howzit': 'hˈaʊzɪt', 'Lekker': 'lˈɛkə', 'Bonzour': 'bɔ̃zˈuː'}
 SHOUT = {'Woohoo!': 'wuːhˈuː!', 'Oof.': 'ˈuːf.', 'Ow, ow, ow.': 'ˈaʊ, ˈaʊ, ˈaʊ.', 'Ha! Yes!': 'hˈɑː! jˈɛs!', 'Whoa!': 'wˈoʊ!'}
 SOFT = [('ɹ', 'ɾ'), ('ɚ', 'eɾ'), ('ɝ', 'eɾ'), ('ɜː', 'eɾ'), ('æ', 'a'), ('ɐ', 'a')]; FULL = [('ɪ', 'i'), ('z', 's'), ('ð', 'd'), ('oʊ', 'o')]
 def phon(t, accent):

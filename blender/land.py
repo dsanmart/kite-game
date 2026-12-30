@@ -21,7 +21,7 @@ def steps(h, s, k): f = h / s; return (np.floor(f) + sm(k, .92, f - np.floor(f))
 if SPOT == 'dakhla': HIGH, SHOWERS, BUSH = 100, 9, .02; m = sm(.50, .57, fbm(5, 6, 5, 21)); H = sm(160, 420, D) * (4 + 13 * fbm(9, 11, 5, 5)) + sm(420, 760, D + warp * .5) * m * (26 + 20 * noise(3, 3, 9)); H = steps(H, 9, .55) * .6 + H * .4
 if SPOT == 'capetown': HIGH, SHOWERS, BUSH = 100, 12, 1.5; H = sm(150, 330, D) * (4 + 26 * fbm(13, 17, 5, 5) ** 1.3) + sm(900, 2300, D) * 38 * fbm(3, 3, 5, 15)
 if SPOT == 'lemorne': HIGH, SHOWERS, BUSH = 420, 46, 3.2; H = sm(220, 1500, D + warp) * (40 + 330 * fbm(3, 4, 6, 25, True) * (.5 + .8 * noise(2, 2, 41))) + sm(150, 600, D) * 18 * fbm(9, 11, 4, 70)
-if SPOT == 'hoodriver': HIGH, SHOWERS, BUSH = 700, 30, 2.6; H = sm(170, 1250, D + warp * .7) * (240 + 330 * fbm(4, 4, 6, 35, True) * (.6 + .6 * noise(2, 2, 42))) + sm(150, 420, D) * 22 * fbm(9, 11, 4, 70); H = steps(H, 74, .50) * .72 + H * .28
+if SPOT == 'hoodriver': HIGH, SHOWERS, BUSH = 700, 30, 2.6; H = sm(170, 1250, D + warp * .7) * (240 + 330 * fbm(4, 4, 6, 35, True) * (.6 + .6 * noise(2, 2, 42))) + sm(150, 420, D) * 22 * fbm(9, 11, 4, 70); q = sm(.42, .66, fbm(5, 5, 4, 88)); H = H * (1 - .62 * q) + .62 * q * steps(H + 60 * (fbm(4, 4, 4, 89) - .5), 96, .55)
 # rain: thousands of drops at a time, each picks up earth where it runs fast and drops it where it slows down
 def rain(H, drops, steps, k):
     y, x = rng.random(drops) * (ND - 3) + 1, rng.random(drops) * NZ; vy, vx, sed, w, sp = [np.zeros(drops) for _ in range(5)]; w += 1; ch = np.zeros_like(H)

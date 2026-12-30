@@ -2,7 +2,7 @@
 // show their tail and sometimes breach, and shoals and jellyfish under the surface where the water is clear.
 import * as THREE from '../../vendor/three.module.js';
 import { SKY, skyGLSL, shoreGLSL } from './common.js';
-import { shoreLine, pierAt, depthAt, BAR } from '../sim/spot.js';
+import { shoreLine, pierAt, depthAt, BAR, SPOT } from '../sim/spot.js';
 const V3 = THREE.Vector3, Q4 = THREE.Quaternion, v = (x = 0, y = 0, z = 0) => new V3(x, y, z), C = c => new THREE.Color(c), TAU = Math.PI * 2, clamp = (x, a, b) => Math.min(b, Math.max(a, x)), sm = (a, b, x) => { x = clamp((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); }, mix = (a, b, t) => a + (b - a) * t, R = (a = 0, b = 1) => a + Math.random() * (b - a);
 // a body made of rings, nose at +X. at(u): { x, y, w, h, b } centre, half sizes and belly factor. col(u, a, th): a = 0 on the back, 1 on the belly
 function loft(rings, seg, at, col) {
@@ -62,10 +62,10 @@ export class SeaLife {
   sea(x, z) { return this.waves.at(x, z, this.t, this.tmp).y; }
   update(S, waves, cam, dt) {
     if (S.t < this.t - 1 || S.t > this.t + 20) this.reset(S.t); this.t = S.t; this.waves = waves; if (dt <= 0) return; const t = S.t, N = this.next, me = S.pos, off = shoreLine(me.z) - me.x, e = cam.matrixWorld.elements; this.dir.set(-e[8], 0, -e[10]).normalize();
-    if (t > N.fly && !this.fish.length) { if (off > 60 && S.mode !== 'walk') { this.flyOut(S); N.fly = t + R(38, 95); } else N.fly = t + 6; }
-    if (t > N.whale && !this.wh) N.whale = t + (this.callWhale(me) ? R(110, 210) : 5);
+    if (t > N.fly && !this.fish.length && SPOT.salt) { if (off > 60 && S.mode !== 'walk') { this.flyOut(S); N.fly = t + R(38, 95); } else N.fly = t + 6; }
+    if (t > N.whale && !this.wh && SPOT.whales) N.whale = t + (this.callWhale(me) ? R(110, 210) : 5);
     if (t > N.shoal && !this.shoal) N.shoal = t + (this.callShoal(me) ? R(35, 70) : 9);
-    if (t > N.jelly && !this.jel) N.jelly = t + (this.callJelly(S) ? R(60, 130) : 9);
+    if (t > N.jelly && !this.jel && SPOT.salt) N.jelly = t + (this.callJelly(S) ? R(60, 130) : 9);
     this.S.u.uT.value = this.J.u.uT.value = t; this.moveFlyers(dt); this.moveWhale(dt); this.moveShoal(dt, me); this.moveJelly(dt, me);
   }
   // ---- flying fish: they burst out ahead of the board and glide away just over the waves
@@ -85,7 +85,7 @@ export class SeaLife {
   drops(p, d, k) { for (let i = 0; i < 9; i++) this.spray.drop.add(p.x, p.y + .02, p.z, d.x * R(1, 5) + R(-.6, .6), R(.6, 2.2) * k, d.z * R(1, 5) + R(-.6, .6), R(.003, .009), R(.25, .6), 1, 0, .5, p.y); this.spray.puff.add(p.x, p.y + .03, p.z, d.x * 2, .7 * k, d.z * 2, .09, .35, .7, 1.2, .8, p.y); }
   // ---- whales: only over deep water, where the camera is looking
   callWhale(me, breach = Math.random() < .42) {
-    const a0 = Math.atan2(this.dir.z, this.dir.x); for (let k = 0; k < 14; k++) { const a = a0 + R(-.62, .62), d = R(75, 135), x = me.x + Math.cos(a) * d, z = me.z + Math.sin(a) * d; if (shoreLine(z) - x < 175) continue; this.wh = { p: v(x, 0, z), h: a + (Math.random() < .5 ? 1 : -1) * (breach ? R(1, 1.9) : R(.35, .85)), t: 0, breach, blows: breach ? 1 : Math.random() < .5 ? 3 : 2, did: 0, up: 0, s: R(.92, 1.12), spin: Math.random() < .5 ? -1 : 1 }; if (shoreLine(z) - x < 230 && Math.cos(this.wh.h) > 0) this.wh.h = Math.PI - this.wh.h; this.seen.whale++; if (breach) this.seen.breach++; return true; } return false;
+    const a0 = Math.atan2(this.dir.z, this.dir.x); for (let k = 0; k < 14; k++) { const a = a0 + R(-.62, .62), d = R(75, 135), x = me.x + Math.cos(a) * d, z = me.z + Math.sin(a) * d; if (shoreLine(z) - x < 175 || depthAt(x, z) < 5.5) continue; this.wh = { p: v(x, 0, z), h: a + (Math.random() < .5 ? 1 : -1) * (breach ? R(1, 1.9) : R(.35, .85)), t: 0, breach, blows: breach ? 1 : Math.random() < .5 ? 3 : 2, did: 0, up: 0, s: R(.92, 1.12), spin: Math.random() < .5 ? -1 : 1 }; if (shoreLine(z) - x < 230 && Math.cos(this.wh.h) > 0) this.wh.h = Math.PI - this.wh.h; this.seen.whale++; if (breach) this.seen.breach++; return true; } return false;
   }
   moveWhale(dt) {
     const w = this.wh; this.W.visible = !!w; if (!w) return; w.t += dt; const f = v(Math.cos(w.h), 0, Math.sin(w.h)), CY = 7.2, total = w.blows * CY; let y = -6, pitch = 0, roll = 0, bend = .012, lift = 0, sp = 2.4;

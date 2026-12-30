@@ -5,7 +5,7 @@ import { Wind } from './wind.js';
 import { Kite, KITE0 } from './kite.js';
 import { assistSteer } from './assist.js';
 import { TurnWatch } from './turns.js';
-import { ground, shoreLine, WALK, deck, pierAt, PIER, inTramp, solid, below, lagoon, walls, shopAt, inShop, SHOP, SPOT, nearLand, tickSpot } from './spot.js';
+import { ground, shoreLine, WALK, deck, pierAt, PIER, inTramp, solid, below, lagoon, walls, shopAt, inShop, SHOP, SPOT, nearLand, tickSpot, steel, toBridge } from './spot.js';
 const G = 9.81, TAU = Math.PI * 2, M = 84, SUB = 1 / 240, STAND = .96, LONG = 2 * Math.PI / 16, KNEE = .26, BIG = 1.3, DRIFT = 2.4, DRIFT0 = .55, KEEP = .12, WIND = 3.4, SET = .35, TRIM = .5, HULL = 55, ARM = 1800, ARM0 = 110;
 // a board: drag, sideways grip, ploughing through slow water, pop, how fast it turns, how well the edge holds, what it does over chop, how hard you may land, how high it points, how slow it still floats, how it spins, and how well it stays on your feet
 export const BOARD0 = { drag: 46, drag2: 1.35, grip: 1, plough: 90, pop: 1, turn: 1, hold: 1, chop: 480, land: 0, point: .54, sink: 1, spin: 1, keep: 1.2 };
@@ -390,7 +390,7 @@ export class Sim {
   }
 
   contacts(inp, dt) {
-    const hit = (this.mode === 'ride' || this.mode === 'air') && !this.onDeck && solid(this.pos.x, this.pos.z);
+    let hit = (this.mode === 'ride' || this.mode === 'air') && !this.onDeck && solid(this.pos.x, this.pos.z); if (!hit && this.mode === 'air' && steel(this.pos.x, this.pos.y + .8, this.pos.z)) hit = { h: 99, name: 'bridge' };
     if (hit && (this.mode === 'ride' || this.pos.y - STAND < hit.h - .15)) { const s = this.safe || this.pos, fly = this.mode === 'air'; this.pos.x = s.x - (fly ? 0 : .8); this.pos.z = s.z; this.vel.x = -1; this.vel.z *= -.3; this.crash('Hit the ' + hit.name, fly ? { jump: this.jump, air: this.t - this.airStart.t, dist: 0, impact: 0, tilt: 0, yawE: 0, quality: 0, side: this.airStart.side, startSide: this.airStart.side, roll: this.roll, yaw: this.yaw } : {}); } else if (this.mode === 'ride' || this.mode === 'air') this.safe = { x: this.pos.x, z: this.pos.z };
     if (this.mode === 'crash' && this.modeT === 0) return;
     if (this.mode === 'ride' && this.depth < .2) this.stepOff();
@@ -460,9 +460,15 @@ export class Sim {
     if (!this.board && this.comesOff(why, data)) this.loseBoard(this.vel); this.unhooked = false;
     this.pass = 0; this.mode = 'crash'; this.modeT = 0; this.vel = mul(this.vel, .45); this.load = 0; this.boardOff = 0; this.emit('crash', { ...data, why }); }
 
+  // the kite or its lines against the bridge: they catch and it comes down on the side you are on
+  snag() {
+    const k = this.kite, a = -toBridge(this.pos.z), b = a + k.pos.z - this.pos.z; let p = null; if (a * b < 0) { const u = a / (a - b); p = lerpV(this.pos, k.pos, u); } else if (Math.abs(b) < 4.4) p = k.pos; if (!p || !steel(p.x, p.y, p.z)) return;
+    k.down = true; k.downT = 0; k.downSide = Math.sign(a) || 1; k.vel = V(); this.emit('kitedown'); const air = this.mode === 'air'; if (air || this.mode === 'ride') { this.vel.z *= -.2; this.crash('Kite caught the bridge', air ? { jump: this.jump, air: this.t - this.airStart.t, dist: 0, impact: 0, tilt: 0, yawE: 0, quality: 0, side: this.airStart.side, startSide: this.airStart.side, roll: this.roll, yaw: this.yaw } : {}); }
+  }
   under(p) { return p.x < 330 ? 0 : Math.max(0, ground(p.x, p.z)); }   // what the kite would land on: water or sand
   kiteOnWater(dt, inp) {
     const k = this.kite;
+    if (SPOT.bridge && !k.down) this.snag();
     if (!k.down) {
       const wy = k.pos.y - this.under(k.pos); if (wy < .7) { k.down = true; k.downT = 0; k.downSide = Math.sign(k.clock) || 1; k.vel = V(); this.emit('kitedown'); if (this.mode === 'ride') { this.mode = 'swim'; this.modeT = 0; } }
       return;
