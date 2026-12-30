@@ -15,11 +15,12 @@ import { guess, GpuTimer, verdict } from './quality.js';
 import { Goals, GOALS } from './goals.js';
 import { Social } from './social.js';
 import { Shop } from './shop.js';
+import { RIDER } from './lines.js';
 import { DEFAULT, tidy, specs, KITES, BOARDS, HARNESSES } from './gear.js';
 const $ = id => document.getElementById(id), KEY = 'levante-1';
 const store = { load() { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } }, save(o) { try { localStorage.setItem(KEY, JSON.stringify(o)); } catch { /* private window: play on without saving */ } } };
 const calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
-const saved = store.load(), set = { sens: 1, wind: 30, kite: 9, wave: 1, vol: .8, music: 0, qual: 'auto', blur: !calm, shake: !calm, level: 'rookie', board: 'auto', day: 'levante', style: 'sunset', head: 'hair', ...saved.set }, best = { jump: 0, heat: 0, trick: 0, trickName: '', ...saved.best };
+const saved = store.load(), set = { sens: 1, wind: 30, kite: 9, wave: 1, vol: .8, voice: .9, music: 0, qual: 'auto', blur: !calm, shake: !calm, level: 'rookie', board: 'auto', day: 'levante', style: 'sunset', head: 'hair', ...saved.set }, best = { jump: 0, heat: 0, trick: 0, trickName: '', ...saved.best };
 if (saved.set && !saved.v && set.qual === 'medium') set.qual = 'auto';   // before there was an automatic setting
 set.gear = tidy(set.gear); if (!QUALITY[set.qual]) set.qual = 'auto'; if (!QUALITY[set.auto]) set.auto = guess(); const level = () => set.qual === 'auto' ? set.auto : set.qual; const keep = () => store.save({ set, best, v: 2 });
 const goals = new Goals(best, w => { keep(); goal(); hud.pop(`Challenge done: ${w[1]}`, `${goals.count} of ${GOALS.length}`); sound.tone(659, .5, .05); sound.tone(988, .6, .04, .1); });
@@ -32,7 +33,7 @@ function show(name) { screen = name; for (const id of ['menu', 'pause', 'result'
 const LESSON = { day: 'levante', wind: 30, kite: 9, wave: 1, gust: 1, pro: false, board: 'off', help: 6 }, now = () => { const pro = set.level === 'pro', d = DAYS[set.day]; return g.mode === 'learn' ? LESSON : { day: set.day, wind: set.wind, kite: set.kite, wave: set.wave, gust: pro ? d.gustPro : d.gust, pro, board: set.board === 'auto' ? pro ? 'always' : 'some' : set.board, help: g.mode === 'heat' ? 4 : pro ? 0 : 6 }; };
 function apply() {
   const n = now(); if (world.dayId !== n.day) world.setDay(n.day).catch(() => { set.day = 'levante'; pickDay(); });
-  input.sens = set.sens; sound.vol = set.vol; sound.music = set.music; sim.configure({ knots: n.wind, kite: n.kite, waves: n.wave, pro: n.pro, gust: n.gust, board: n.board, help: n.help, ...specs(g.mode === 'learn' || g.mode === 'menu' ? DEFAULT : set.gear) }); world.wearGear(set.gear, set.hide); world.ocean.setWaves(sim.waves, n.wind); world.kite.resize(n.kite); world.post.blur = set.blur ? 1 : 0; world.rig.shakeOn = set.shake;
+  input.sens = set.sens; sound.vol = set.vol; sound.music = set.music; sound.voices = set.voice; sim.configure({ knots: n.wind, kite: n.kite, waves: n.wave, pro: n.pro, gust: n.gust, board: n.board, help: n.help, ...specs(g.mode === 'learn' || g.mode === 'menu' ? DEFAULT : set.gear) }); world.wearGear(set.gear, set.hide); world.ocean.setWaves(sim.waves, n.wind); world.kite.resize(n.kite); world.post.blur = set.blur ? 1 : 0; world.rig.shakeOn = set.shake;
 }
 const buoys = target => world.setBuoys([{ ...map.start, color: 0xea5a2d }, ...(target ? [{ ...target, color: 0xf6b73c, size: 1.7 }] : [])]);
 function begin(mode, step = 0) {
@@ -45,10 +46,10 @@ function goal() { const n = goals.next; hud.next(n && (g.mode === 'free' || tut?
 function slots() { $('slots').replaceChildren(...(g.mode === 'heat' ? Array.from({ length: HEAT }, (_, i) => { const t = heat(g.tricks).top[i], e = document.createElement('i'); e.className = t ? 'on' : ''; e.textContent = t ? t.score.toLocaleString('en-GB') : '–'; return e; }) : [])); }
 function menu() { g = { mode: 'menu', score: 0, timer: null, tricks: [], names: [] }; tut = null; hud.hint(''); hud.next(''); $('slots').replaceChildren(); pilotT = 0; apply(); sim.configure({ pro: false, school: false, board: 'off' }); sim.reset(-120, sim.pos.z); world.rider.reset(); world.rig.reset(); view = 'chase'; world.post.first = true; labels(); show('menu'); }
 // the kite shop: from the beach, or straight from the menu
-const shop = new Shop({ gear: () => set.gear, wind: () => now().wind, world: () => world, sound, hide: () => !!set.hide, setHide: b => { set.hide = b; keep(); world.wearGear(set.gear, b); }, take: g => { set.gear = g; keep(); apply(); labels(); }, stand: ([u, w]) => { const s = shopAt(sim.pos.z); if (sim.act) { sim.act.x = s.x + u; sim.act.z = s.z + w; } }, say: t => { if (S) social.paces(S, 1.4 + t.length * .045); }, leave: (toMenu, bye) => { sim.act = null; if (toMenu) return menu(); show('play'); if (social.paco) { social.paco.y1 = 1; social.say(social.paco, bye, 2.6); } } });
+const shop = new Shop({ gear: () => set.gear, wind: () => now().wind, world: () => world, sound, hide: () => !!set.hide, setHide: b => { set.hide = b; keep(); world.wearGear(set.gear, b); }, take: g => { set.gear = g; keep(); apply(); labels(); }, stand: ([u, w]) => { const s = shopAt(sim.pos.z); if (sim.act) { sim.act.x = s.x + u; sim.act.z = s.z + w; } }, say: t => { if (!S) return; const s = shopAt(sim.pos.z); social.paces(S, t, { x: s.x + 2.28, y: s.y + 1.6, z: s.z + 1.1 }); }, leave: (toMenu, bye) => { sim.act = null; if (toMenu) return menu(); show('play'); if (social.paco) { social.paco.y1 = 1; social.say(social.paco, bye, 2.6); } } });
 social.where = S => world?.shop && !(tut && !tut.done) && g.mode !== 'heat' ? shop.where(S) : null; social.enter = area => enter(area);
 function enter(area, fromMenu) { if (!world.shop?.ready) return; const s = shopAt(sim.pos.z); sim.act = null; sim.walkV = 0; hud.hint(''); show('shop'); sim.startAct({ clip: 'listen', loop: true, free: 1e9, x: s.x + .55, z: s.z + 1.05, h: 0, look: { x: s.x + 2.28, y: s.y + 1.6, z: s.z + 1.1 } }); shop.open(area, fromMenu); }
-async function shopping() { const b = $('bShop'), was = $('myGear').textContent; b.disabled = true; $('myGear').textContent = 'Opening the shop'; try { await world.shop.load(); } catch { $('myGear').textContent = 'It did not load. Try again'; b.disabled = false; return; } b.disabled = false; $('myGear').textContent = was; if (screen !== 'menu') return; begin('free'); sim.reset(shoreLine(pierAt(0)), pierAt(0)); sim.drain(); sim.visit(); world.rider.reset(); world.beach.next = 0; S = snap(sim); enter('talk', true); world.rig.standing = false; }
+async function shopping() { const b = $('bShop'), was = $('myGear').textContent; b.disabled = true; $('myGear').textContent = 'Opening the shop'; sound.start(); try { await world.shop.load(); await Promise.race([sound.voice('paco'), new Promise(r => setTimeout(r, 3000))]); } catch { $('myGear').textContent = 'It did not load. Try again'; b.disabled = false; return; } b.disabled = false; $('myGear').textContent = was; if (screen !== 'menu') return; begin('free'); sim.reset(shoreLine(pierAt(0)), pierAt(0)); sim.drain(); sim.visit(); world.rider.reset(); world.beach.next = 0; S = snap(sim); enter('talk', true); world.rig.standing = false; }
 function labels() { $('myGear').textContent = `${KITES[set.gear.kite].name}, ${BOARDS[set.gear.board].name}, ${HARNESSES[set.gear.harness].name}`; $('bestJump').textContent = best.jump ? `Highest jump ${best.jump.toFixed(1)} m` : 'No clock, no crowd'; $('bestHeat').textContent = best.heat ? `Best heat ${best.heat.toLocaleString('en-GB')} points` : 'Three minutes, best five tricks count'; }
 function pause(first) { if (screen === 'play' || first) { from = first ? 'menu' : 'play'; $('ptitle').textContent = first ? 'Controls and settings' : 'Paused'; $('bGo').textContent = first ? 'Done' : 'Continue'; for (const b of ['bRe', 'bRep', 'bLog', 'bMenu']) $(b).hidden = !!first; $('bRep').disabled = !replay.can; $('bSkip').hidden = !!first || !tut || tut.done; show('pause'); } }
 const resume = () => { apply(); if (from === 'menu') sim.configure({ pro: false, board: 'off' }); show(from); };
@@ -64,25 +65,28 @@ function events(list) {
     noise(e);
     if (screen !== 'play') continue;
     if (e.type === 'land' || (e.type === 'crash' && e.jump)) {
-      const r = judge(e, g.names), up = e.t - e.air, how = advice(r.crash ? r.why : e.stumble, e); goals.jump(r); if (e.air > 1.2) replay.mark(up, e.t); if (!r.crash && r.height > 7) world.beach.applaud(S.t);
+      const r = judge(e, g.names), up = e.t - e.air, how = advice(r.crash ? r.why : e.stumble, e); goals.jump(r); if (e.air > 1.2) replay.mark(up, e.t); if (!r.crash && r.height > 7) clapping(r.height > 11 ? 1 : .6);
       if (r.crash ? r.height > 1.2 || r.air > 1 : r.counts && (r.height > 1.3 || r.unhooked)) log.add(r, S, map.start, e.t);
-      if (r.crash) hud.pop(r.why, how || `${r.name}, ${r.height.toFixed(1)} m`, 'bad');
+      if (r.crash) says('crash', 3.2, .6); if (r.crash) hud.pop(r.why, how || `${r.name}, ${r.height.toFixed(1)} m`, 'bad');
       else if (r.counts && (r.height > 1.3 || r.unhooked)) {
         g.score += r.score; g.names.push(r.name); if (g.names.length > 6) g.names.shift(); g.tricks.push(r); const pb = r.height > best.jump && r.height > 3; if (pb) best.jump = r.height; if (r.score > best.trick) { best.trick = r.score; best.trickName = r.name; } keep();
-        hud.pop(`${r.name}  +${r.score.toLocaleString('en-GB')}`, `${r.height.toFixed(1)} m, ${r.air.toFixed(1)} s, ${r.stumble ? 'stumbled. ' + how : r.land.toLowerCase() + ' landing'}${pb ? '. Your highest yet' : ''}`); sound.tone(523, .4, .045); if (!r.stumble) { const big = pb || r.height > 9 || r.score > 1200; sim.cheer = { k: big ? 'claim' : ['pump', 'arms', 'shaka'][g.tricks.length % 3], t: sim.t + .5 }; } if (r.score > 1500) sound.tone(784, .6, .045, .08);
+        hud.pop(`${r.name}  +${r.score.toLocaleString('en-GB')}`, `${r.height.toFixed(1)} m, ${r.air.toFixed(1)} s, ${r.stumble ? 'stumbled. ' + how : r.land.toLowerCase() + ' landing'}${pb ? '. Your highest yet' : ''}`); sound.tone(523, .4, .045); if (!r.stumble) { const big = pb || r.height > 9 || r.score > 1200; if (big) says('big', .5, .75); sim.cheer = { k: big ? 'claim' : ['pump', 'arms', 'shaka'][g.tricks.length % 3], t: sim.t + .5 }; } if (r.score > 1500) sound.tone(784, .6, .045, .08);
         if (g.mode === 'heat') count(r);
       }
       tut?.event(e, r.crash ? null : r);
     } else if (e.type === 'turn') turned(e); else if (e.type === 'splash' || e.type === 'hopland') leapt(e);
-    else if (e.type === 'crash') hud.pop(e.why, advice(e.why, e), 'bad');
-    else if (e.type === 'boardlost') { lostN++; hud.hint(now().pro ? 'Your board is over there. Fly the kite to that side and it drags you along. Hold [S] to work your way upwind, and [E] grabs it.' : 'Your board floated off. Steer the kite towards it and it drags you along. [Space] brings it back.'); }
-    else if (e.type === 'boardback') { hud.hint(''); if (!e.beach) hud.pop('Got it', e.how === 'called' ? 'Off you go again' : `${e.secs.toFixed(0)} seconds in the water`); }
+    else if (e.type === 'crash') { hud.pop(e.why, advice(e.why, e), 'bad'); }
+    else if (e.type === 'boardlost') { lostN++; says('lost', 1.4); hud.hint(now().pro ? 'Your board is over there. Fly the kite to that side and it drags you along. Hold [S] to work your way upwind, and [E] grabs it.' : 'Your board floated off. Steer the kite towards it and it drags you along. [Space] brings it back.'); }
+    else if (e.type === 'boardback') { hud.hint(''); if (!e.beach) says('back', .3, .8); if (!e.beach) hud.pop('Got it', e.how === 'called' ? 'Off you go again' : `${e.secs.toFixed(0)} seconds in the water`); }
     else if (e.type === 'unhooked' && !best.hooked) { best.hooked = 1; keep(); hud.pop('Unhooked', hud.words('Your arms hold the kite now. [X] hooks back in').replace(/[[\]]/g, '')); }
-    else if (e.type === 'hookfail') hud.pop(e.why === 'arms' ? 'Your arms are tired' : 'Too much pull', e.why === 'arms' ? 'Ride hooked in for a few seconds' : 'Let the bar out or lift the kite first', 'bad');
+    else if (e.type === 'hookfail') { if (e.why === 'arms') says('arms'); hud.pop(e.why === 'arms' ? 'Your arms are tired' : 'Too much pull', e.why === 'arms' ? 'Ride hooked in for a few seconds' : 'Let the bar out or lift the kite first', 'bad'); }
     else if (e.type === 'sink') hud.pop('Too slow, you sank', set.level === 'pro' && g.mode !== 'learn' ? 'Dive the kite to get going again' : hud.words('Let go of [S] and pull the mouse towards you').replace(/[[\]]/g, ''), 'bad');
     else if (e.type === 'kitedown') hud.pop('Kite in the water', now().pro ? 'Hold the bar hard over to relaunch' : 'It will relaunch in a moment', 'bad');
   }
 }
+// the rider has something to say now and then, never twice in a row and never under water
+let spoke = -9, later = null; const says = (kind, wait = 0, chance = 1) => { if (Math.random() < chance && S && sim.t - spoke > 8) later = { kind, t: sim.t + wait }; };
+function rider() { if (later && sim.t > later.t) { const k = later.kind; later = null; if (S.mode !== 'crash') { spoke = sim.t; sound.speak('rider', RIDER[k][Math.floor(Math.random() * RIDER[k].length)], null, 1, 'rider', .8); } } world.rider.say = sound.mouth('rider'); if (sound.c && screen === 'play') { const d = shoreLine(S.pos.z) - S.pos.x; if (d < 170) for (const n of ['ana', 'leo', 'mara', 'tom']) if (!sound.V[n]) { sound.voice(n); break; } if (d < 60) sound.voice('paco'); } social.lips(S, world.beach); }
 // one thing to do better next time
 function advice(why, e) {
   const roll = (e.roll || 0) > 0 ? 'W' : 'S', pad = input.pad, k = { W: pad ? 'the stick' : 'W', S: pad ? 'the stick' : 'S', F: pad ? 'Y' : 'F', Space: pad ? 'A' : 'Space', X: pad ? 'LB' : 'X' };
@@ -98,10 +102,12 @@ function noise(e) {
   else if (t === 'gear') { sound.click(); sound.thump(120, 60, .16, .25); } else if (t === 'kitedown') sound.hit(.6, 1, S.kp); else if (t === 'boardlost') sound.hit(.5, 1); else if (t === 'boardback') { sound.click(); sound.tone(587, .3, .04); sound.tone(880, .4, .04, .09); } else if (t === 'unhooked' || t === 'hooked') { sound.click(); sound.thump(t === 'hooked' ? 210 : 140, 90, .08, .2); } else if (t === 'letgo') sound.swoop(S.kp); else if (t === 'waterstart') sound.pop(.25); else if (t === 'wade' || t === 'sink') sound.hit(.25, 0);
 }
 // where the shore, the bar and the breakers are, for the sound
-function around() { const x = S.pos.x, z = S.pos.z, line = shoreLine(z) - x, bz = pierAt(z) + 13; return { shore: line, storm: now().day === 'storm', bar: { x: shoreLine(bz) + 36, y: 3, z: bz }, surf: .5 + .5 * Math.sin(12 * .19 + S.t * .75 + Math.sin(z * .035) * 2.2 + 1) }; }
+function around() { const x = S.pos.x, z = S.pos.z, line = shoreLine(z) - x, bz = pierAt(z) + 13; return { shore: line, storm: now().day === 'storm', bar: { x: shoreLine(bz) + 36, y: 3, z: bz }, pier: Math.max(0, Math.abs(z - pierAt(z)) - 2) + Math.max(0, line - 34) + Math.max(0, -line - 8), room: S.mode === 'walk' && !!inShop(x, z), flags: Math.max(0, 1 - Math.hypot(x - shopAt(z).x + 3, z - shopAt(z).z) / 30), surf: .5 + .5 * Math.sin(12 * .19 + S.t * .75 + Math.sin(z * .035) * 2.2 + 1) }; }
+// everyone who saw it
+function clapping(k) { world.beach.applaud(S.t); const z = S.pos.z; if (shoreLine(z) - S.pos.x < 200) sound.applause({ x: shoreLine(z) + 12, y: 3, z }, k); }
 // tricks on your own two feet, off the sand or off the jetty
 function leapt(e) {
-  const r = judgeLeap(e, g.names); if (social.from) goals.leap(e, r, social.from); if (!r.counts) return; if (g.mode === 'heat') r.score = 0; if (e.water || r.score > 400) world.beach.applaud(S.t); if (e.air > .9) replay.mark(e.t - e.air, e.t); log.add(r, S, map.start, e.t); g.score += r.score; g.names.push(r.name); if (g.names.length > 6) g.names.shift();
+  const r = judgeLeap(e, g.names); if (social.from) goals.leap(e, r, social.from); if (!r.counts) return; if (g.mode === 'heat') r.score = 0; if (e.water || r.score > 400) clapping(r.score > 900 ? .9 : .5); if (e.air > .9) replay.mark(e.t - e.air, e.t); log.add(r, S, map.start, e.t); g.score += r.score; g.names.push(r.name); if (g.names.length > 6) g.names.shift();
   hud.pop(r.score ? `${r.name}  +${r.score.toLocaleString('en-GB')}` : r.name, `${r.water ? `${r.drop.toFixed(1)} m drop, ` : ''}${r.air.toFixed(1)} s${r.flop ? ', belly flop' : ''}`); sound.tone(523, .4, .04);
 }
 // every transition goes in the list, made or not, with the ground it cost
@@ -144,7 +150,7 @@ function step(dt) {
   }
   const buying = screen === 'shop', playing = screen === 'play', inp = playing ? input.read(dt) : buying ? emptyInput() : pilot(dt), look = buying ? shop.frame(S, dt) : null; sim.opt.school = !!tut?.school; if (playing && input.hold > .6) { input.hold = -9; return begin(g.mode, tut && !tut.done ? tut.i : 0); } sim.step(dt, inp); S = snap(sim); const ev = sim.drain(); events(ev);
   let v = view; if (buying) social.t = S.t; else if (!playing) { viewT += dt; v = ['chase', 'drone', 'beach'][Math.floor(viewT / 9) % 3]; } else { replay.push(S, ev); social.world = world; social.frame(S, sim, world.beach, dt); const n = !!inShop(S.pos.x, S.pos.z); if (n && !indoors) { sound.tone(1568, .7, .030); sound.tone(2093, .9, .022, .07); } indoors = n; }   // a bell over the door
-  world.frame(S, dt, { view: v, ...look, wind: now().wind * .514, shift: screen === 'menu' && innerWidth > 800 ? .36 : 0 }); sound.update(S, now().wind, playing || buying, world.cam.matrixWorld.elements, around());
+  rider(); world.frame(S, dt, { view: v, ...look, wind: now().wind * .514, shift: screen === 'menu' && innerWidth > 800 ? .36 : 0 }); sound.update(S, now().wind, playing || buying, world.cam.matrixWorld.elements, around());
   if (playing) { g.help = !now().pro; hud.pad = input.pad; hud.quietCue = !!tut && !tut.done; document.body.classList.toggle('level', !!tut && !tut.done && tut.i === 3); goals.ride(S, dt); hud.frame(S, g); hud.tag(S, world.cam); if (S.board) { knock -= dt; if (knock < 0) { knock = .35 + Math.min(1.5, S.board.d * .09); sound.knock(S.board); } } document.body.classList.toggle('free', !!S.gear); tut?.frame(S, inp, dt); if (!input.over) { path.push(sim.park); if (path.length > 45) path.shift(); } map.frame(S, { az: world.az, wind: now().wind * sim.wind.factor(S.pos.x, S.pos.z, S.t), others: world.others?.k, gear: S.gear || S.board, marks: log.all.filter(r => !r.crash && r.where === map.start) }, dt); if (g.help && g.mode !== 'heat') tips?.frame(S, map, dt); if (g.timer != null) { g.timer = Math.max(0, g.timer - dt); if (g.timer <= 10 && Math.ceil(g.timer) !== g.beep) { g.beep = Math.ceil(g.timer); if (g.beep) sound.tone(440, .15, .05); } if (!g.timer && (S.mode !== 'air' || (g.over += dt) > 9)) heatOver(); } }
 }
 // keep it smooth: drop or raise the drawing resolution to hold about 60 frames a second
@@ -171,7 +177,7 @@ function build() {
 function ridePose() { const s = new Sim({ knots: 28 }), i = emptyInput(); for (let k = 0; k < 600; k++) s.step(1 / 60, i); let q = snap(s); for (let k = 0; k < 900 && !(s.mode === 'ride' && s.modeT > .5 && s.up.y < .85); k++) { s.step(1 / 60, i); q = snap(s); } return q; }
 
 // menus and settings
-const fmt = { sSens: v => (+v).toFixed(1), sWind: v => v + ' kn', sKite: v => v + ' m²', sWave: v => (+v).toFixed(1), sVol: v => Math.round(v * 100) + '%', sMusic: v => +v ? Math.round(v * 100) + '%' : 'Off' }, bind = { sSens: 'sens', sWind: 'wind', sKite: 'kite', sWave: 'wave', sVol: 'vol', sMusic: 'music' };
+const fmt = { sSens: v => (+v).toFixed(1), sWind: v => v + ' kn', sKite: v => v + ' m²', sWave: v => (+v).toFixed(1), sVol: v => Math.round(v * 100) + '%', sVoice: v => +v ? Math.round(v * 100) + '%' : 'Off', sMusic: v => +v ? Math.round(v * 100) + '%' : 'Off' }, bind = { sSens: 'sens', sWind: 'wind', sKite: 'kite', sWave: 'wave', sVol: 'vol', sVoice: 'voice', sMusic: 'music' };
 for (const [id, k] of Object.entries(bind)) { const e = $(id), o = e.nextElementSibling, up = () => { set[k] = +e.value; o.textContent = fmt[id](e.value); }; e.value = set[k]; up(); e.addEventListener('input', () => { up(); keep(); if (world) apply(); }); }
 for (const [id, k] of [['sBlur', 'blur'], ['sShake', 'shake']]) { $(id).checked = set[k]; $(id).addEventListener('change', e => { set[k] = e.target.checked; keep(); apply(); }); }
 $('sBoard').value = set.board; $('sBoard').addEventListener('change', e => { set.board = e.target.value; keep(); apply(); });

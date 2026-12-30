@@ -60,7 +60,7 @@ def paint(name, sky, light=1.):
         lit = np.clip(nl @ sun, 0, 1)
         for q in (1, 2.2, 4.5, 9, 18, 36, 70): d = st * 2 * q; lit = lit * sm(-.02 * d, .03 * d, h + d * np.tan(sel * D) - f(px + np.cos(saz * D) * d, py + np.sin(saz * D) * d))      # shadows
         c = colour(px, py, h, sl); top = lin[Hh // 3].mean(0); warm = np.array((1, .80, .56)) if sel < 20 else np.array((1, .90, .74)); c = c * (warm * lit[:, None] * 2.6 * light + top * 1.5 * (.55 + .45 * nl[:, 2:3]) + .02); air = 1 - np.exp(-r / haze); col = (A[k] / (2 * np.pi) + .5) * Ww; hz = lin[Hh - 1 - 60 * Hh // 1024][np.clip(col.astype(int), 0, Ww - 1)]
-        hz = hz * .55 + hz.mean(1, keepdims=True) * np.array((.36, .44, .54)) * 1.0; out[j, a + k] = c * (1 - air[:, None]) + hz * air[:, None]; al[j, a + k] = 1
+        hz = hz * .55 + hz.mean(1, keepdims=True) * np.array((.36, .44, .54)); out[j, a + k] = c * (1 - air[:, None]) + hz * air[:, None]; al[j, a + k] = 1
     n = rows // SS; o = (out * al[..., None]).reshape(n, SS, Ww, SS, 3).mean((1, 3)); q = al.reshape(n, SS, Ww, SS).mean((1, 3)); low = lin[::-1][:n]; low[:] = low * (1 - q[..., None]) + o; res = np.sqrt(np.clip(lin / 4, 0, 1)); return (np.clip(res, 0, 1) * 255 + .5).astype(np.uint8)
 if __name__ == '__main__':
     r = paint(sys.argv[1], sys.argv[2], float(sys.argv[4]) if len(sys.argv) > 4 else 1.); Image.fromarray(r).save(sys.argv[3], **({'quality': 86, 'method': 6} if sys.argv[3].endswith('webp') else {})); print(sys.argv[1], 'ok')

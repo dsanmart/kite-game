@@ -1,0 +1,18 @@
+// Everything anybody says. The subtitles and the recorded voices both come from here: after a change, run tools/voices.py again.
+export const FOLK = {
+  hi: ['Hola!', 'Hey, nice board.', 'Buenas!', 'Hey there!', 'Morning!'], dodge: ['Whoa!', 'Careful!', 'Hey, hey!', 'Easy!'], bump: ['Ouch! Watch it.', 'Hey! I’m standing here.', 'Oof. Slow down!'], sand: ['Hey, mind the sand!', 'Watch the towel!'],
+  talk: ['The Levante has been up for four days now.', 'I saw someone clear the jetty yesterday.', 'Water’s warm. You have no excuse.', 'Let the bar out before you turn round. Trust me.', 'Send the kite, wait for the pull, then pop.', 'I only came for the chips at the bar.', 'My kite is in a tree. Don’t ask.'],
+  sitting: ['I’m not moving until sunset.', 'Five more minutes in the sun.', 'You go. I’ll watch.'], bar: ['The bar is open. Life is good.', 'One more and I’ll go out. Maybe.'], five: ['Vamos!', 'Yes!', 'Good stuff.'], ball: ['So close!', 'Again, again!', 'Ha! The wind took it.'], dance: ['Come on then!'], danced: ['Eso es! You’ve got it.'],
+};
+export const RIDER = { big: ['Woohoo!', 'Yes!', 'Let’s go!', 'Ha! Yes!', 'That was huge!'], crash: ['Oof.', 'Ow, ow, ow.', 'That one hurt.', 'Okay. I deserved that.'], lost: ['Hey! My board!', 'Where are you going?', 'No, no, no. Come back!'], back: ['Gotcha.', 'There you are.'], arms: ['My arms!'] };
+export const KEEPER = {
+  hello: ['Hola! Come in, come in. What are you after?', 'Buenas! Wind’s up. What do you need?', 'Ah, a customer. What are we riding today?'], taken: ['Good choice. It’s rigged and waiting.', 'Yours. Bring it back wet.', 'Hecho! Go and use it.', 'Nice. It suits you.'], bye: ['Suerte! Mind the jetty.', 'Go, go, before the wind drops.', 'Hasta luego!'],
+  more: ['What else can I do for you?'], look: ['Take your time. Shout if you need me.', 'You can touch. Just don’t drip on it.'], where: ['Kites here, boards behind you, harnesses at the back.'], own: ['Now we’re talking. What colours?'], owned: ['It looks like nobody else’s. That is the point.'], less: ['Not enough wind for that one today. Take a big size, or wait.'], much: ['Too much wind for that one today. I warned you.'],
+  pitch: { easy: 'Then make it easy on yourself. A kite that forgives, a wide board and a harness that stays put.', air: 'Ha! Another one. Then you want these three. Send it late and hold on.', free: 'You need a kite that waits for you, and boots. And strong arms.' },
+  kite: { round: 'I put half this beach on that one. Nobody has brought it back.', air: 'That one wants to go to Morocco. Be ready when it pulls.', open: 'Careful. My nephew bought it and now he only talks about handle passes.', wave: 'Push the bar out and it goes quiet. In the waves that is worth gold.', light: 'No struts, weighs nothing. Everybody else on the sand, you on the water.' },
+  board: { round: 'You can’t go wrong with it.', first: 'Everyone should start on this. Everyone thinks they don’t need to.', air: 'Hard edge, soft landings. Your knees will write me a letter.', free: 'Boots. You look like a robot walking down the beach, but the pop!', door: 'My wife used it as a table. It still goes in twelve knots.', wave: 'No straps, no excuses. You will be swimming after it, amigo.' },
+  harness: { soft: 'Light and soft. You forget you have it on.', hard: 'Like leaning on a wall. Good for the big ones.', seat: 'Nobody thinks it’s cool. Then their back hurts and they come and see me.' },
+};
+// a line's name in the sound files: the same words always get the same one
+export const key = t => { let h = 5381; for (const c of t) h = (h * 33 ^ c.codePointAt(0)) >>> 0; return h.toString(36); };
+export const flat = o => typeof o === 'string' ? [o] : Object.values(o).flatMap(flat);

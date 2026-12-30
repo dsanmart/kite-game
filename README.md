@@ -179,7 +179,8 @@ Every jump is named and scored from what your body and the kite really did. In a
 - **Rain made the hills.** Thousands of simulated drops carved the valleys, then photos of real grass, rock and dry earth went on by slope and shelter.
 - **The sea meets the sand.** Small waves steepen, curl and break, run up the beach in tongues and leave a mirror behind.
 - **The rider gets wet.** Skin, hair and suit shine when you come out of the sea, then dry on the beach.
-- **Every sound is made in code.** Wind, lines, board, steps, thunder and the radio at the bar all have a place, so you hear where the kite is. There is optional music that grows with your jumps. Turn it up in the settings.
+- **You can hear where things are.** Wind, surf, rain, thunder, steps and applause are real recordings placed around you; the kite, its lines and the board are made in code from what they are doing. The shop has the echo of a wooden room. There is optional music that grows with your jumps.
+- **People talk.** Paco, the people on the beach and the rider have voices, and their lips move with them. Turn voices up, down or off in the settings.
 - **Models, textures and skies are made by scripts in this repository.** The body starts from the MakeHuman base mesh.
 
 ## Develop
@@ -207,7 +208,7 @@ node test/play.cjs /tmp free
 node tools/media.cjs jump whale
 ```
 
-Other scenarios: `learn` `heat` `map` `beach` `cue` `camera` `views` `menu` `live` `turns` `jetty` `people` `gear` `ball` `goals` `days` `newtricks` `sealife` `phone` `quality` `sound` `style` `flow` `window` `kiters` `first` `lost` `shop` `walkin`. `node test/sound.cjs /tmp/sound` records each kind of sound and measures it. `node tools/gear-bars.mjs` rides every kite and board and prints the bars you see in the shop. After rebuilding a model or a texture, run `node tools/pack-models.mjs` and `python tools/pack-textures.py`.
+Other scenarios: `learn` `heat` `map` `beach` `cue` `camera` `views` `menu` `live` `turns` `jetty` `people` `gear` `ball` `goals` `days` `newtricks` `sealife` `phone` `quality` `sound` `style` `flow` `window` `kiters` `first` `lost` `shop` `walkin` `voice`. `node test/sound.cjs /tmp/sound` records each kind of sound and measures it. After changing anything people say in `src/lines.js`, run `tools/voices.py`. `node tools/gear-bars.mjs` rides every kite and board and prints the bars you see in the shop. After rebuilding a model or a texture, run `node tools/pack-models.mjs` and `python tools/pack-textures.py`.
 
 ## Credits
 

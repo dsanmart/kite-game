@@ -19,3 +19,36 @@
 | Sound | Generated in code, `src/audio.js` | Made for this game |
 
 No artwork or code was taken from the games that inspired the camera and lighting.
+
+## Sounds
+
+The voices were made with [Kokoro](https://github.com/hexgrad/kokoro), a free voice model (Apache 2.0), by `tools/voices.py`. Nobody was recorded and no real person is imitated.
+
+The effects in `assets/sfx.mp3` come from Freesound, by way of the ESC-50 collection, which lists the licence of every clip. `tools/sfx.py` cuts them.
+
+| Recording | By | Licence |
+|---|---|---|
+| [CFX-20130331-UK-DorsetSeaBeach02.wav](https://freesound.org/people/Carlvus/sounds/182613/) | Carlvus on Freesound | CC0 |
+| [sea waves atmo.wav](https://freesound.org/people/monotraum/sounds/208810/) | monotraum on Freesound | CC0 |
+| [Dock,Wood,Creak,Water,Laping.wav](https://freesound.org/people/Filipe%20Chagas/sounds/91912/) | Filipe Chagas on Freesound | CC0 |
+| [Creaking pier](https://freesound.org/people/morosopher/sounds/191497/) | morosopher on Freesound | CC0 |
+| [111224_04 wind.WAV](https://freesound.org/people/toiletrolltube/sounds/179496/) | toiletrolltube on Freesound | CC0 |
+| [roaring wind.aiff](https://freesound.org/people/klangfabrik/sounds/117773/) | klangfabrik on Freesound | CC0 |
+| [Wind With Rigging.flac](https://freesound.org/people/Benboncan/sounds/134699/) | Benboncan on Freesound | CC BY 3.0, cut, filtered and looped |
+| [unlocki door to mod rain.wav](https://freesound.org/people/cognito%20perceptu/sounds/17367/) | cognito perceptu on Freesound | CC0 |
+| [pouring_water_4.wav](https://freesound.org/people/vibe_crc/sounds/51433/), [pouring_water_6.wav](https://freesound.org/people/vibe_crc/sounds/51436/) | vibe_crc on Freesound | CC0 |
+| [clapping.wav](https://freesound.org/people/Clagnut/sounds/149465/) | Clagnut on Freesound | CC0 |
+| [cheering and clapping crowd 1](https://freesound.org/people/AlaskaRobotics/sounds/221568/), [cheering and clapping crowd 2](https://freesound.org/people/AlaskaRobotics/sounds/221567/) | AlaskaRobotics on Freesound | CC0 |
+| [Small Crowd Clapping 2](https://freesound.org/people/snakebarney/sounds/138114/) | snakebarney on Freesound | CC0 |
+| [Lightening.wav](https://freesound.org/people/chrscrwfrd18/sounds/156999/), [Thunder.wav](https://freesound.org/people/chrscrwfrd18/sounds/156993/) | chrscrwfrd18 on Freesound | CC0 |
+| [20120202 Bangkok Thunderstorm](https://freesound.org/people/kijjaz/sounds/144891/) | kijjaz on Freesound | CC0 |
+| [Water splash 2.wav](https://freesound.org/people/Adam_N/sounds/164593/), [Water splash 3.wav](https://freesound.org/people/Adam_N/sounds/164592/), [Water splash 1.wav](https://freesound.org/people/Adam_N/sounds/164594/), [Water splash 6.wav](https://freesound.org/people/Adam_N/sounds/164595/) | Adam_N on Freesound | CC0 |
+| [Splashing Water.wav](https://freesound.org/people/rafael45/sounds/241846/) | rafael45 on Freesound | CC0 |
+| [footsteps wet snow.wav](https://freesound.org/people/lwdickens/sounds/263501/) | lwdickens on Freesound | CC0 |
+| [footsteps on wood](https://freesound.org/people/Mydo1/sounds/198962/) | Mydo1 on Freesound | CC0 |
+| [Wet Footsteps in Small Shower Cabin.wav](https://freesound.org/people/RutgerMuller/sounds/51147/) | RutgerMuller on Freesound | CC0 |
+| [Clap.mp3](https://freesound.org/people/therabidfrog/sounds/76408/) | therabidfrog on Freesound | CC0 |
+| [laugh5_woman.wav](https://freesound.org/people/sagetyrtle/sounds/72695/) | sagetyrtle on Freesound | CC0 |
+| [FemaleLaughing.wav](https://freesound.org/people/morningfrost/sounds/118487/) | morningfrost on Freesound | CC0 |
+| [Laughing Man](https://freesound.org/people/scottemoil/sounds/263775/) | scottemoil on Freesound | CC0 |
+| [breath.wav](https://freesound.org/people/UncleSigmund/sounds/30709/) | UncleSigmund on Freesound | CC0 |
