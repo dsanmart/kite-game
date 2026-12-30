@@ -22,7 +22,7 @@
 
 <div id="hud">
   <div class="tl"><b id="spd">0</b><span>knots</span></div>
-  <div class="tr"><b id="score">0</b><span>points</span><em id="clock"></em><p id="slots"></p><p id="next"></p></div>
+  <div class="tr"><b id="score">0</b><span>points</span><em id="clock"></em><i id="versus"></i><p id="slots"></p><p id="next"></p></div>
   <div id="alt"><b id="altv">0.0</b><span>m</span></div>
   <svg id="win" viewBox="0 0 240 182" aria-hidden="true">
     <path class="sky" d="M28 108A92 92 0 0 1 212 108Z"/><path class="arc" d="M28 108A92 92 0 0 1 212 108Z"/><path id="ticks"/><text class="t12" x="120" y="-1">12</text><text id="hk" x="120" y="-20">Hooked in</text>
@@ -75,6 +75,7 @@
         <label for="sQual">Picture quality</label><select id="sQual"><option value="auto">Automatic</option><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select><output></output>
         <label for="sBlur">Motion blur</label><input id="sBlur" type="checkbox"><output></output>
         <label for="sShake">Camera shake</label><input id="sShake" type="checkbox"><output></output>
+        <label for="sGhost">Race your best heat</label><input id="sGhost" type="checkbox"><output></output>
       </div>
     </div>
     <div class="keys">

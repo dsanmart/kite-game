@@ -6,7 +6,7 @@ const $ = id => document.getElementById(id), C = { sea: '#17475ce0', shoal: '#2f
 const FONT = '"Avenir Next Condensed","Roboto Condensed","Barlow Condensed","Arial Narrow",ui-sans-serif,system-ui,sans-serif';
 // world to map: x (downwind) runs down the screen, z (along the beach) runs right to left
 export function drawMap(c, w, h, o) {
-  const { cx, cz, mpp, cy = .5, track, start, buoy, me, gear, others = [], marks = [], pick = -1, big } = o, X = z => w / 2 - (z - cz) / mpp, Y = x => h * cy + (x - cx) / mpp, clampE = (x, y, m) => [Math.min(w - m, Math.max(m, x)), Math.min(h - m, Math.max(m, y))];
+  const { cx, cz, mpp, cy = .5, track, start, buoy, me, gear, others = [], ghost, marks = [], pick = -1, big } = o, X = z => w / 2 - (z - cz) / mpp, Y = x => h * cy + (x - cx) / mpp, clampE = (x, y, m) => [Math.min(w - m, Math.max(m, x)), Math.min(h - m, Math.max(m, y))];
   c.clearRect(0, 0, w, h); c.fillStyle = C.sea; c.fillRect(0, 0, w, h);
   const band = (off, col) => { c.fillStyle = col; c.beginPath(); c.moveTo(0, h + 2); for (let x = 0; x <= w; x += 4) c.lineTo(x, Math.min(h + 2, Y(shoreLine(cz - (x - w / 2) * mpp) + off))); c.lineTo(w, h + 2); c.fill(); }; band(-60, C.shoal); band(0, C.sand);
   for (const k of [-1, 0, 1]) { const z = pierAt(cz) + k * PIER.every, s = shoreLine(z); c.strokeStyle = '#7a5f45'; c.lineWidth = Math.max(2.5, 3.2 / mpp); c.beginPath(); c.moveTo(X(z), Y(s + PIER.land)); c.lineTo(X(z), Y(s + PIER.sea)); c.stroke(); }   // jetties
@@ -22,6 +22,7 @@ export function drawMap(c, w, h, o) {
   const sy = Y(start.x); c.strokeStyle = '#ffffff90'; c.lineWidth = 1; c.setLineDash([4, 4]); c.beginPath(); c.moveTo(0, sy); c.lineTo(w, sy); c.stroke(); c.setLineDash([]);
   if (track.length > 1) { c.lineJoin = 'round'; c.lineCap = 'round'; for (const [col, lw] of [['#0b203080', big ? 5 : 4], ['#ffffffd8', big ? 2.4 : 1.8]]) { c.strokeStyle = col; c.lineWidth = lw; c.beginPath(); let pen = 0; for (const p of track) { if (p.cut) pen = 0; c[pen ? 'lineTo' : 'moveTo'](X(p.z), Y(p.x)); pen = 1; } c.stroke(); } }
   for (const k of others) { c.fillStyle = '#ffffff90'; c.beginPath(); c.arc(X(k.z), Y(k.x), 1.8, 0, 7); c.fill(); }
+  if (ghost) { c.fillStyle = '#9fe6ff'; c.strokeStyle = '#ffffffb0'; c.lineWidth = 1; c.beginPath(); c.arc(X(ghost.z), Y(ghost.x), 3.4, 0, 7); c.fill(); c.stroke(); }
   const flag = (b, col, r) => { const [x, y] = clampE(X(b.z), Y(b.x), r + 3); c.fillStyle = col; c.strokeStyle = '#fff'; c.lineWidth = 1.6; c.beginPath(); c.arc(x, y, r, 0, 7); c.fill(); c.stroke(); }; flag(start, C.coral, big ? 6 : 4.5); if (buoy) flag(buoy, C.sun, big ? 7 : 5.5); if (gear) flag(gear, '#2f8f96', big ? 7 : 5.5);
   marks.forEach((m, i) => { const x = X(m.z), y = Y(m.x), on = i === pick; if (!big) { c.fillStyle = C.sun; c.beginPath(); c.arc(x, y, 2.4, 0, 7); c.fill(); return; } c.fillStyle = on ? '#fff' : C.sun; c.beginPath(); c.arc(x, y, on ? 13 : 10, 0, 7); c.fill(); c.fillStyle = '#14202c'; c.font = `600 ${on ? 15 : 13}px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(String(i + 1), x, y + .5); });
   if (me) { const x = X(me.z), y = Y(me.x), dx = -Math.sin(me.a), dy = Math.cos(me.a), s = big ? 9 : 7; if (!big) { c.strokeStyle = '#ffffff70'; c.lineWidth = 1; c.beginPath(); c.moveTo(x, y); c.lineTo(x + dx * 34, y + dy * 34); c.stroke(); } c.fillStyle = '#fff'; c.strokeStyle = '#14202c'; c.lineWidth = 1.5; c.beginPath(); c.moveTo(x + dx * s * 1.3, y + dy * s * 1.3); c.lineTo(x - dx * s * .8 - dy * s * .75, y - dy * s * .8 + dx * s * .75); c.lineTo(x - dx * s * .35, y - dy * s * .35); c.lineTo(x - dx * s * .8 + dy * s * .75, y - dy * s * .8 - dx * s * .75); c.closePath(); c.fill(); c.stroke(); }
@@ -44,7 +45,7 @@ export class MiniMap {
     this.text('mapang', S.mode === 'walk' || S.mode === 'leap' ? 'On foot' : S.mode === 'swim' || S.mode === 'crash' || sp < 2 ? 'Stopped' : Math.abs(a) < 4 ? 'Straight across' : `${Math.abs(a)}° ${a > 0 ? 'upwind' : 'downwind'}`);
     this.text('mapsea', d > 0 ? `Beach ${metres(d)}` : 'On the beach');
     if (!this.on) return; const r = Math.min(2, devicePixelRatio || 1), w = this.cv.clientWidth, h = this.cv.clientHeight; if (!w) return; if (this.cv.width !== Math.round(w * r)) { this.cv.width = Math.round(w * r); this.cv.height = Math.round(h * r); } this.c.setTransform(r, 0, 0, r, 0, 0);
-    drawMap(this.c, w, h, { cx: S.pos.x, cz: S.pos.z, cy: .40, mpp: 800 / h, track: this.track, start: this.start, buoy: this.buoy, me: { x: S.pos.x, z: S.pos.z, a: S.speed > 2 ? Math.atan2(S.vel.z, S.vel.x) : S.heading }, gear: o.gear, others: o.others, marks: o.marks });
+    drawMap(this.c, w, h, { cx: S.pos.x, cz: S.pos.z, cy: .40, mpp: 800 / h, track: this.track, start: this.start, buoy: this.buoy, me: { x: S.pos.x, z: S.pos.z, a: S.speed > 2 ? Math.atan2(S.vel.z, S.vel.x) : S.heading }, gear: o.gear, others: o.others, ghost: o.ghost, marks: o.marks });
   }
   // the big version, with every trick numbered where it was landed
   sheet(S, list, pick) {

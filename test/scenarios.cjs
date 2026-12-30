@@ -86,6 +86,12 @@ module.exports = {
   async capetown(o) { return place(o, 'capetown'); },
   async lemorne(o) { return place(o, 'lemorne'); },
   async hoodriver(o) { return place(o, 'hoodriver'); },
+  // two heats: the second one is ridden beside the first
+  async ghost({ p, shot, run, G }) {
+    const jump = `(()=>{const g=__game,R=g.world.r.render,im={steer:0,sheet:.5,turn:0,edge:0,load:false,grabF:false,grabB:false,off:false},rd=g.input.read;g.world.r.render=()=>{};g.input.read=()=>im;const sd=Math.sign(g.S.vel.z)||1;for(let k=0;k<30*11;k++){const t=k/30-3;im.load=t>0&&t<.95||(g.S.mode==='air'&&g.S.vel.y<-2&&g.S.clear<4);im.edge=t>0&&t<.95?1:0;im.steer=t>.5&&t<1.15?-sd:0;im.sheet=t<.8?.45:1;g.step(1/30)}g.input.read=rd;g.world.r.render=R;return document.querySelector('#score').textContent})()`;
+    await p.click('#bHeat'); await run(1); console.log('first heat', await G(jump)); await G("(()=>{__game.set.ghost=true;for(let k=0;k<1;k++);})()"); await G("(()=>{const g=__game,R=g.world.r.render;g.world.r.render=()=>{};for(let k=0;k<30*190&&g.screen==='play';k++)g.step(1/30);g.world.r.render=R})()"); await shot('result'); console.log(await G("document.querySelector('#rTotal').textContent+' | '+document.querySelector('#rBest').textContent+' | '+Object.keys(localStorage).join(',')"));
+    await p.click('#bAgain'); await run(.6, 1 / 30, 3); await G("(()=>{const g=__game;g.sim.pos.z-=7.5*Math.sign(g.S.vel.z);g.sim.pos.x+=1.5})()"); await run(1.1, 1 / 30, 3); const a = await G("({text:document.querySelector('#versus').textContent,on:!!__game.world.ghost?.group.visible})"); console.log(JSON.stringify(a)); if (!a.on || !/Ghost/.test(a.text)) throw new Error('no ghost'); await shot('beside'); await run(2.2, 1 / 30, 3); await run(1.5, 1 / 30, 3); await shot('air');
+  },
   // walk in from the beach: with a kite in the air the door is as far as you get
   async walkin(o) {
     const { p, shot, run, G } = o, at = await onFoot(o, false); await G('__game.world.shop.load()'); const act = () => G("document.getElementById('act').classList.contains('on') ? document.getElementById('act').textContent : ''"), u = () => G('(()=>{const g=__game,s=__spot.shopAt(0);return +(g.S.pos.x-s.x).toFixed(2)})()');

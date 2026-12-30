@@ -13,7 +13,7 @@ kbd{font:600 .86em/1 var(--f);display:inline;padding:.24em .5em .28em;border:1.5
 #hud b{font-size:44px;line-height:1;font-weight:600;font-variant-numeric:tabular-nums}
 #hud span{font-size:16px;margin-left:6px;opacity:.85}
 .tl,.tr{position:absolute;top:22px}.tl{left:28px}.tr{right:28px;text-align:right}
-#clock{display:block;font-style:normal;font-size:24px;font-variant-numeric:tabular-nums;margin-top:2px}
+#versus{display:block;font-style:normal;font-size:18px;color:#a6ecff;font-variant-numeric:tabular-nums}#clock{display:block;font-style:normal;font-size:24px;font-variant-numeric:tabular-nums;margin-top:2px}
 #alt{position:absolute;top:22px;left:50%;transform:translateX(-50%);opacity:0;transition:opacity .25s}#alt.on{opacity:1}#hud #alt b{font-size:56px}
 :root{--w:min(272px,46vh)}
 #win{position:absolute;bottom:12px;left:50%;width:var(--w);transform:translateX(-50%);overflow:visible;filter:drop-shadow(0 1px 4px #0b2030a0)}
@@ -119,4 +119,4 @@ body.level #hud #map #mapup{visibility:hidden}
 
 @media(max-height:680px){#menu{gap:12px;padding-top:18px;padding-bottom:18px}#menu h1{font-size:60px}#menu button{padding:8px 14px 9px;font-size:18px}#menu fieldset span{padding:5px 11px 6px}}@media(max-height:520px){#menu{gap:8px}#menu h1{font-size:40px}}
 /* choosing a spot: the picture dips to dark while the next one is built */
-#spot{flex-wrap:wrap}#spot small,#day small{display:block;font-size:14px;font-weight:500;opacity:.8;line-height:1.1}#spot span{line-height:1.15}#c{transition:opacity .35s}body.away #c{opacity:.08}body.away #menu .row,body.away #nav{pointer-events:none;opacity:.5}
+#spot{flex-wrap:wrap}#spot small,#day small{display:block;margin:0;font-size:14px;font-weight:500;opacity:.8;line-height:1.1}#spot span{line-height:1.15}#c{transition:opacity .35s}body.away #c{opacity:.08}body.away #menu .row,body.away #nav{pointer-events:none;opacity:.5}

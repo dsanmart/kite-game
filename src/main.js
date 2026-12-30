@@ -10,6 +10,7 @@ import { Tutorial, Tips } from './tutorial.js';
 import { MiniMap, TrickLog } from './map.js';
 import { SPOT, spotId, setSpot, toBridge, shoreLine, pierAt, shopAt, inShop } from './sim/spot.js';
 import { Replay } from './replay.js';
+import { Ghost } from './ghost.js';
 import { DAYS, dayAt } from './days.js';
 import { SPOTS, SPOT0 } from './spots.js';
 import { aim } from './render/common.js';
@@ -22,13 +23,13 @@ import { DEFAULT, tidy, specs, KITES, BOARDS, HARNESSES } from './gear.js';
 const $ = id => document.getElementById(id), KEY = 'levante-1';
 const store = { load() { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } }, save(o) { try { localStorage.setItem(KEY, JSON.stringify(o)); } catch { /* private window: play on without saving */ } } };
 const calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
-const saved = store.load(), set = { sens: 1, wind: 30, kite: 9, wave: 1, vol: .8, voice: .9, music: 0, qual: 'auto', blur: !calm, shake: !calm, level: 'rookie', board: 'auto', day: 'levante', style: 'sunset', head: 'hair', ...saved.set }, best = { jump: 0, heat: 0, trick: 0, trickName: '', ...saved.best };
+const saved = store.load(), set = { sens: 1, wind: 30, kite: 9, wave: 1, vol: .8, voice: .9, music: 0, qual: 'auto', blur: !calm, shake: !calm, ghost: true, level: 'rookie', board: 'auto', day: 'levante', style: 'sunset', head: 'hair', ...saved.set }, best = { jump: 0, heat: 0, trick: 0, trickName: '', ...saved.best };
 if (saved.set && !saved.v && set.qual === 'medium') set.qual = 'auto';   // before there was an automatic setting
 set.gear = tidy(set.gear); if (!QUALITY[set.qual]) set.qual = 'auto'; if (!QUALITY[set.auto]) set.auto = guess(); const level = () => set.qual === 'auto' ? set.auto : set.qual; const keep = () => store.save({ set, best, v: 2 });
 // the best jump and heat of each spot. Tarifa keeps the ones from before there were others
 const rec = () => spotId === SPOT0 ? best : ((best.at ||= {})[spotId] ||= { jump: 0, heat: 0 });
 const goals = new Goals(best, w => { keep(); goal(); hud.pop(`Challenge done: ${w[1]}`, `${goals.count} of ${here().length}`); sound.tone(659, .5, .05); sound.tone(988, .6, .04, .1); });
-const input = new Input(), hud = new Hud(), sound = new Sound(), social = new Social(goals, sound), replay = new Replay(), map = new MiniMap(), log = new TrickLog(map);
+const input = new Input(), hud = new Hud(), sound = new Sound(), social = new Social(goals, sound), replay = new Replay(), ghost = new Ghost(), map = new MiniMap(), log = new TrickLog(map);
 let world, sim, tut = null, tips = null, logFrom = 'play', path = [], screen = 'menu', from = 'menu', g = { mode: 'menu', score: 0, timer: null, tricks: [], names: [] }, view = 'chase', S = null, last = 0, res = 1, slow = 0, frames = 0, spent = 0, pilotT = 0, trickN = 0, viewT = 0, indoors = false, lostN = 0, knock = 0;
 const fail = t => { $('err').textContent = t; $('err').classList.add('on'); };
 
@@ -43,7 +44,7 @@ const buoys = target => world.setBuoys([{ ...map.start, color: 0xea5a2d }, ...(t
 function begin(mode, step = 0) {
   const from = { x: SPOT.start + (mode === 'heat' ? -450 : 0), z: 0 };
   sound.start(); g = { mode, score: 0, timer: mode === 'heat' ? 180 : null, tricks: [], names: [], over: 0 }; apply(); sim.reset(from.x, from.z + 16); sim.drain(); map.reset(from); buoys(); path.length = 0; replay.clear(); view = 'chase'; world.rig.view = 'chase'; world.rig.reset(); world.rider.reset(); world.post.first = true; hud.trail.length = 0; hud.pops.replaceChildren(); hud.hint(''); social.reset();
-  tut = mode === 'learn' ? new Tutorial(hud, sound, b => { map.buoy = b; buoys(b); }, step) : null; tips = mode === 'learn' ? null : new Tips(hud); if (tut) tut.over = () => { tips = new Tips(hud); tips.until = S.t + 9; goal(); }; if (mode === 'heat') hud.pop('Three minutes', 'Your best five tricks count, all different'); slots(); goal(); show('play');
+  tut = mode === 'learn' ? new Tutorial(hud, sound, b => { map.buoy = b; buoys(b); }, step) : null; tips = mode === 'learn' ? null : new Tips(hud); if (tut) tut.over = () => { tips = new Tips(hud); tips.until = S.t + 9; goal(); }; if (mode === 'heat') { const old = ghost.start() && set.ghost; hud.pop('Three minutes', old ? `Your best five tricks count. Your ghost has ${ghost.rec.total.toLocaleString('en-GB')}` : 'Your best five tricks count, all different'); } else ghost.run = ghost.rec = null; $('versus').textContent = ''; slots(); goal(); show('play');
 }
 // what to try next, and in a heat the five tricks that count so far
 function goal() { const n = goals.next; hud.next(n && (g.mode === 'free' || tut?.done) ? n[1] : ''); }
@@ -124,8 +125,8 @@ function turned(e) {
   hud.pop(`Transition  +${r.score.toLocaleString('en-GB')}`, `${lost}, ${secs}`); sound.tone(523, .4, .04);
 }
 function heatOver() {
-  const { top, total, variety } = heat(g.tricks), pb = total > rec().heat; if (pb) rec().heat = total; keep();
-  $('rTotal').textContent = total.toLocaleString('en-GB'); $('rBest').textContent = pb && total ? 'Your best heat yet' : rec().heat ? `Best ${rec().heat.toLocaleString('en-GB')}` : ''; $('rList').replaceChildren(...(top.length ? [...top, ...(variety ? [{ name: 'Variety', score: variety, none: 2 }] : [])] : [{ name: 'No tricks landed this time', score: 0, none: 1 }]).map(r => { const li = document.createElement('li'), a = document.createElement('span'), b = document.createElement('b'); a.textContent = r.none ? r.name : r.kind === 'turn' ? `Transition, ${ground(r.turn.down)}` : `${r.name}, ${r.height.toFixed(1)} m`; b.textContent = r.none === 1 ? '' : r.score.toLocaleString('en-GB'); li.append(a, b); return li; }));
+  const { top, total, variety } = heat(g.tricks), pb = total > rec().heat, was = ghost.rec?.total; if (pb) rec().heat = total; keep(); if (total && (pb || !ghost.rec)) ghost.keep(total); ghost.run = ghost.rec = null; $('versus').textContent = '';
+  $('rTotal').textContent = total.toLocaleString('en-GB'); $('rBest').textContent = pb && total ? was ? `You beat your ghost by ${(total - was).toLocaleString('en-GB')}` : 'Your best heat yet' : rec().heat ? `Best ${rec().heat.toLocaleString('en-GB')}` : ''; $('rList').replaceChildren(...(top.length ? [...top, ...(variety ? [{ name: 'Variety', score: variety, none: 2 }] : [])] : [{ name: 'No tricks landed this time', score: 0, none: 1 }]).map(r => { const li = document.createElement('li'), a = document.createElement('span'), b = document.createElement('b'); a.textContent = r.none ? r.name : r.kind === 'turn' ? `Transition, ${ground(r.turn.down)}` : `${r.name}, ${r.height.toFixed(1)} m`; b.textContent = r.none === 1 ? '' : r.score.toLocaleString('en-GB'); li.append(a, b); return li; }));
   g.mode = 'menu'; pilotT = 0; sim.configure({ pro: false }); show('result'); $('bAgain').focus();
 }
 // behind the menu the game plays itself
@@ -155,8 +156,8 @@ function step(dt) {
   }
   const buying = screen === 'shop', playing = screen === 'play', inp = playing ? input.read(dt) : buying ? emptyInput() : pilot(dt), look = buying ? shop.frame(S, dt) : null; sim.opt.school = !!tut?.school; if (playing && input.hold > .6) { input.hold = -9; return begin(g.mode, tut && !tut.done ? tut.i : 0); } sim.step(dt, inp); S = snap(sim); const ev = sim.drain(); events(ev);
   let v = view; if (buying) social.t = S.t; else if (!playing) { viewT += dt; v = ['chase', 'drone', 'beach'][Math.floor(viewT / 9) % 3]; } else { replay.push(S, ev); social.world = world; social.frame(S, sim, world.beach, dt); const n = !!inShop(S.pos.x, S.pos.z); if (n && !indoors) { sound.tone(1568, .7, .030); sound.tone(2093, .9, .022, .07); } indoors = n; }   // a bell over the door
-  rider(); world.frame(S, dt, { view: v, ...look, wind: now().wind * .514, shift: screen === 'menu' && innerWidth > 800 ? .36 : 0 }); sound.update(S, now().wind, playing || buying, world.cam.matrixWorld.elements, around());
-  if (playing) { g.help = !now().pro; hud.pad = input.pad; hud.quietCue = !!tut && !tut.done; document.body.classList.toggle('level', !!tut && !tut.done && tut.i === 3); goals.ride(S, dt); hud.frame(S, g); hud.tag(S, world.cam); if (S.board) { knock -= dt; if (knock < 0) { knock = .35 + Math.min(1.5, S.board.d * .09); sound.knock(S.board); } } document.body.classList.toggle('free', !!S.gear); tut?.frame(S, inp, dt); if (!input.over) { path.push(sim.park); if (path.length > 45) path.shift(); } map.frame(S, { az: world.az, wind: now().wind * sim.wind.factor(S.pos.x, S.pos.z, S.t), others: world.others?.k, gear: S.gear || S.board, marks: log.all.filter(r => !r.crash && r.where === map.start) }, dt); if (g.help && g.mode !== 'heat') tips?.frame(S, map, dt); if (g.timer != null) { g.timer = Math.max(0, g.timer - dt); if (g.timer <= 10 && Math.ceil(g.timer) !== g.beep) { g.beep = Math.ceil(g.timer); if (g.beep) sound.tone(440, .15, .05); } if (!g.timer && (S.mode !== 'air' || (g.over += dt) > 9)) heatOver(); } }
+  rider(); world.ghosted(playing && g.mode === 'heat' && set.ghost ? ghost.at(180 - g.timer) : null, S.t, dt, S.pos); world.frame(S, dt, { view: v, ...look, wind: now().wind * .514, shift: screen === 'menu' && innerWidth > 800 ? .36 : 0 }); sound.update(S, now().wind, playing || buying, world.cam.matrixWorld.elements, around());
+  if (playing) { g.help = !now().pro; hud.pad = input.pad; hud.quietCue = !!tut && !tut.done; document.body.classList.toggle('level', !!tut && !tut.done && tut.i === 3); goals.ride(S, dt); hud.frame(S, g); hud.tag(S, world.cam); if (S.board) { knock -= dt; if (knock < 0) { knock = .35 + Math.min(1.5, S.board.d * .09); sound.knock(S.board); } } document.body.classList.toggle('free', !!S.gear); tut?.frame(S, inp, dt); if (!input.over) { path.push(sim.park); if (path.length > 45) path.shift(); } map.frame(S, { az: world.az, wind: now().wind * sim.wind.factor(S.pos.x, S.pos.z, S.t), others: world.others?.k, ghost: g.mode === 'heat' && set.ghost ? ghost.at(180 - g.timer) : null, gear: S.gear || S.board, marks: log.all.filter(r => !r.crash && r.where === map.start) }, dt); if (g.help && g.mode !== 'heat') tips?.frame(S, map, dt); if (g.timer != null) { const T = 180 - g.timer; ghost.write(T, S, g.score); $('versus').textContent = ghost.rec && set.ghost ? `Ghost ${ghost.points(T).toLocaleString('en-GB')}` : ''; g.timer = Math.max(0, g.timer - dt); if (g.timer <= 10 && Math.ceil(g.timer) !== g.beep) { g.beep = Math.ceil(g.timer); if (g.beep) sound.tone(440, .15, .05); } if (!g.timer && (S.mode !== 'air' || (g.over += dt) > 9)) heatOver(); } }
 }
 // keep it smooth: drop or raise the drawing resolution to hold about 60 frames a second
 let gpu, easy = 0, judge0 = null, judged = false;
@@ -184,7 +185,7 @@ function ridePose() { const s = new Sim({ knots: 28 }), i = emptyInput(); for (l
 // menus and settings
 const fmt = { sSens: v => (+v).toFixed(1), sWind: v => v + ' kn', sKite: v => v + ' m²', sWave: v => (+v).toFixed(1), sVol: v => Math.round(v * 100) + '%', sVoice: v => +v ? Math.round(v * 100) + '%' : 'Off', sMusic: v => +v ? Math.round(v * 100) + '%' : 'Off' }, bind = { sSens: 'sens', sWind: 'wind', sKite: 'kite', sWave: 'wave', sVol: 'vol', sVoice: 'voice', sMusic: 'music' };
 for (const [id, k] of Object.entries(bind)) { const e = $(id), o = e.nextElementSibling, up = () => { set[k] = +e.value; o.textContent = fmt[id](e.value); }; e.value = set[k]; up(); e.addEventListener('input', () => { up(); keep(); if (world) apply(); }); }
-for (const [id, k] of [['sBlur', 'blur'], ['sShake', 'shake']]) { $(id).checked = set[k]; $(id).addEventListener('change', e => { set[k] = e.target.checked; keep(); apply(); }); }
+for (const [id, k] of [['sBlur', 'blur'], ['sShake', 'shake'], ['sGhost', 'ghost']]) { $(id).checked = set[k]; $(id).addEventListener('change', e => { set[k] = e.target.checked; keep(); apply(); }); }
 $('sBoard').value = set.board; $('sBoard').addEventListener('change', e => { set.board = e.target.value; keep(); apply(); });
 $('sQual').value = set.qual; const sayQ = () => { $('sQual').nextElementSibling.textContent = set.qual === 'auto' ? level()[0].toUpperCase() + level().slice(1) : ''; }; sayQ(); $('sQual').addEventListener('change', e => { set.qual = e.target.value; judged = false; keep(); build(); sayQ(); step(.016); });
 for (const r of document.querySelectorAll('[name=lv]')) { r.checked = r.value === set.level; r.addEventListener('change', () => { set.level = r.value; keep(); }); }

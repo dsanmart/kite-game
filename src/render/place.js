@@ -1,7 +1,7 @@
 // What only one spot has: the desert island at Dakhla, the bridge and the barge at Hood River.
 import * as THREE from '../../vendor/three.module.js';
 import { Builder } from './life.js';
-import { PHOTO } from './common.js';
+import { PHOTO, SKY } from './common.js';
 import { SPOT, isleAt, pierAt, PIER, shoreLine, bargeAt, ground, SHOP } from '../sim/spot.js';
 const V3 = THREE.Vector3, v = (x = 0, y = 0, z = 0) => new V3(x, y, z), C = c => new THREE.Color(c), h2 = (a, b) => { const s = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return s - Math.floor(s); }, vn = (x, y) => { const i = Math.floor(x), j = Math.floor(y), f = x - i, g = y - j, u = f * f * (3 - 2 * f), w = g * g * (3 - 2 * g); return (h2(i, j) * (1 - u) + h2(i + 1, j) * u) * (1 - w) + (h2(i, j + 1) * (1 - u) + h2(i + 1, j + 1) * u) * w; }, sm = (a, b, x) => { x = Math.min(1, Math.max(0, (x - a) / (b - a))); return x * x * (3 - 2 * x); };
 // the ground of the island: sand below, layered rock where it is steep. Built from the same numbers you walk on
@@ -41,22 +41,22 @@ function frondPicture() {
 }
 function palmGeo(seed) {
   const P = [], N = [], U = [], K = [], I = []; let q = 11 + seed * 97; const r = () => (q = q * 16807 % 2147483647) / 2147483647, put = (p, n, u, w, k) => { P.push(p.x, p.y, p.z); N.push(n.x, n.y, n.z); U.push(u, w); K.push(...k); return P.length / 3 - 1; };
-  const H = 7.6, bend = y => v(1.5 * (y / H) ** 2 * (.6 + .5 * seed), y, .3 * Math.sin(y / H * 2.4)), R = 10, A = 9; for (let i = 0; i <= R * 3; i++) { const f = i / (R * 3), y = H * f, c = bend(y), rr = (.15 + .13 * Math.exp(-f * 9) - .035 * f) * (1 + .05 * (i % 3 === 0)); for (let j = 0; j <= A; j++) { const a = j / A * Math.PI * 2, n = v(Math.cos(a), .1, Math.sin(a)), t = i % 3 === 0 ? .62 : 1; put(c.clone().add(v(n.x * rr, 0, n.z * rr)), n, -1, 0, [f * f * .5, .60 * t, .53 * t, .45 * t]); if (i && j) { const o = P.length / 3 - 1, b = o - A - 1; I.push(b - 1, b, o, b - 1, o, o - 1); } } }
+  const H = 7.6, bend = y => v(1.5 * (y / H) ** 2 * (.6 + .5 * seed), y, .3 * Math.sin(y / H * 2.4)), R = 7, A = 7; for (let i = 0; i <= R * 3; i++) { const f = i / (R * 3), y = H * f, c = bend(y), rr = (.15 + .13 * Math.exp(-f * 9) - .035 * f) * (1 + .05 * (i % 3 === 0)); for (let j = 0; j <= A; j++) { const a = j / A * Math.PI * 2, n = v(Math.cos(a), .1, Math.sin(a)), t = i % 3 === 0 ? .62 : 1; put(c.clone().add(v(n.x * rr, 0, n.z * rr)), n, -1, 0, [f * f * .5, .60 * t, .53 * t, .45 * t]); if (i && j) { const o = P.length / 3 - 1, b = o - A - 1; I.push(b - 1, b, o, b - 1, o, o - 1); } } }
   const top = bend(H), F = 26, G = 10; for (let k = 0; k < F; k++) {
     const old = k > F - 5, el = old ? -.55 - .35 * r() : 1.25 - 1.62 * ((k + .5) / (F - 4)) ** .9 + .16 * (r() - .5), az = k * 2.39996 + r() * .3, L = (old ? 2.7 : 3.7 + .9 * r()) , d = v(Math.cos(az), 0, Math.sin(az)), sd = v(-d.z, 0, d.x), sag = old ? .07 : .135 + .07 * r(); let p = top.clone().add(v(0, .05, 0)), an = el; const rows = [];
     for (let i = 0; i <= G; i++) { const u = i / G, dir = d.clone().multiplyScalar(Math.cos(an)).add(v(0, Math.sin(an), 0)), up = d.clone().multiplyScalar(-Math.sin(an)).add(v(0, Math.cos(an), 0)), wd = .74 * Math.min(1, .35 + u * 3), tone = old ? [1.0, .72, .45] : [1, 1, 1].map(x => x * (.80 + .35 * (1 - k / F))), kk = [(.5 + .5 * u + u * u * 1.1), ...tone]; const drop = .52 + .40 * u + (old ? .5 : 0), l = [-1, 1].map(s => p.clone().addScaledVector(sd, s * wd * Math.cos(drop)).addScaledVector(up, -wd * Math.sin(drop))), nl = [-1, 1].map(s => up.clone().multiplyScalar(Math.cos(drop)).addScaledVector(sd, s * Math.sin(drop)).normalize());
       rows.push([put(l[0], nl[0], u, 0, kk), put(p, nl[0], u, 1, kk), put(p, nl[1], u, 1, kk), put(l[1], nl[1], u, 0, kk)]); p = p.clone().addScaledVector(dir, L / G); an -= sag * (1 + u * 1.3); }
     for (let i = 1; i <= G; i++) for (const [a, b] of [[0, 1], [2, 3]]) { const m = rows[i - 1], n = rows[i]; I.push(m[a], m[b], n[b], m[a], n[b], n[a]); }
   }
-  for (let k = 0; k < 7; k++) { const a = k * 1.1, c = top.clone().add(v(Math.cos(a) * .24, -.18 - .12 * (k % 2), Math.sin(a) * .24)), g = new THREE.IcosahedronGeometry(.13, 1), gp = g.attributes.position, b = P.length / 3; for (let i = 0; i < gp.count; i++) { const n = v().fromBufferAttribute(gp, i); put(c.clone().add(n), n.clone().normalize(), -1, 0, [.5, .17, .19, .06]); I.push(b + i); } }
+  for (let k = 0; k < 7; k++) { const a = k * 1.1, c = top.clone().add(v(Math.cos(a) * .24, -.18 - .12 * (k % 2), Math.sin(a) * .24)), g = new THREE.IcosahedronGeometry(.14, 0), gp = g.attributes.position, b = P.length / 3; for (let i = 0; i < gp.count; i++) { const n = v().fromBufferAttribute(gp, i); put(c.clone().add(n), n.clone().normalize(), -1, 0, [.5, .17, .19, .06]); I.push(b + i); } }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); g.setAttribute('aK', new THREE.Float32BufferAttribute(K, 4)); g.setIndex(I); return g;
 }
 class Palms {
   constructor() {
     this.group = new THREE.Group(); this.t = { value: 0 }; const m = new THREE.MeshStandardMaterial({ map: frondPicture(), alphaTest: .42, side: THREE.DoubleSide, roughness: .62 }); m.onBeforeCompile = s => {
-      s.uniforms.uT = this.t; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aK; varying vec4 vK; uniform float uT;').replace('#include <begin_vertex>', `#include <begin_vertex>
+      s.uniforms.uT = this.t; s.uniforms.uDay = SKY.uDay; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aK; varying vec4 vK; uniform float uT;').replace('#include <begin_vertex>', `#include <begin_vertex>
         vK = aK; { float ph = instanceMatrix[3].z * .7 + instanceMatrix[3].x, g = .6 + .4 * sin(uT * .7 + ph); vec3 w = (vec4(1., 0., 0., 0.) * instanceMatrix).xyz / dot(instanceMatrix[0].xyz, instanceMatrix[0].xyz); transformed += w * aK.x * (.16 + .10 * g) + vec3(0., 1., 0.) * step(0., uv.x) * aK.x * .07 * sin(uT * 3.1 + ph + position.x * 1.7 + position.z * 1.3) + w * step(0., uv.x) * aK.x * .05 * sin(uT * 5.3 + position.z * 3.); }`);
-      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec4 vK;').replace('#include <map_fragment>', 'vec4 lf = texture2D(map, vec2(max(vMapUv.x, 0.), vMapUv.y)); if (vMapUv.x < 0.) diffuseColor = vec4(vK.yzw * vK.yzw, 1.); else { diffuseColor = vec4(lf.rgb * vK.yzw * .92, lf.a); }').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n if (vMapUv.x >= 0.) totalEmissiveRadiance += diffuseColor.rgb * vec3(.22, .28, .08);'); };
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec4 vK; uniform float uDay;').replace('#include <map_fragment>', 'vec4 lf = texture2D(map, vec2(max(vMapUv.x, 0.), vMapUv.y)); if (vMapUv.x < 0.) diffuseColor = vec4(vK.yzw * vK.yzw, 1.); else { diffuseColor = vec4(lf.rgb * vK.yzw * .92, lf.a); }').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n if (vMapUv.x >= 0.) totalEmissiveRadiance += diffuseColor.rgb * vec3(.22, .28, .08) * uDay * uDay * uDay;'); };
     this.M = [0, 1].map(k => { const a = new THREE.InstancedMesh(palmGeo(k), m, 60); a.frustumCulled = false; this.group.add(a); return a; });
   }
   plant(c) {
@@ -67,7 +67,7 @@ class Palms {
 export class Place {
   constructor() { if (SPOT.tree === 'palm') this.palms = new Palms(); this.group = new THREE.Group(); if (this.palms) this.group.add(this.palms.group); if (SPOT.bridge) this.group.add(this.bridge = bridge()); if (SPOT.barge) { this.group.add(this.barge = barge()); } this.c = null; }
   update(S, t) {
-    if (this.palms) this.palms.t.value = t % 1000;
+    if (this.palms) { this.palms.t.value = t % 1000; this.palms.group.visible = shoreLine(S.pos.z) - S.pos.x < 700; }
     const c = pierAt(S.pos.z); if (this.c !== c) { this.c = c; this.palms?.plant(c); if (SPOT.isle) { if (this.isle) { this.group.remove(this.isle); this.isle.geometry.dispose(); this.isle.material.dispose(); } this.group.add(this.isle = isle(c)); } if (this.bridge) this.bridge.position.set(shoreLine(c + SPOT.bridge.o), 0, c + SPOT.bridge.o); }
     if (this.barge) { const b = bargeAt(S.pos.z, t); this.barge.position.set(b.x, .06 * Math.sin(t * .8), b.z); this.barge.rotation.z = .006 * Math.sin(t * .6); }
   }

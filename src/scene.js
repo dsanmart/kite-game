@@ -7,6 +7,7 @@ import { inShop } from './sim/spot.js';
 import { loadMotion } from './render/motion.js';
 import { Marks, buoyGeo } from './render/marks.js';
 import { Place } from './render/place.js';
+import { GhostKiter } from './render/ghost.js';
 import { SeaLife } from './render/sealife.js';
 import { Ocean } from './render/ocean.js';
 import { Sky } from './render/sky.js';
@@ -90,6 +91,8 @@ export class World {
   }
   // compile every effect before it is needed, hidden things included, so the first big splash does not stall the game
   warm() { const r = this.r; r.setRenderTarget(this.post.main); const p = r.extensions.has('KHR_parallel_shader_compile') ? r.compileAsync(this.scene, this.cam) : (r.compile(this.scene, this.cam), Promise.resolve()); r.setRenderTarget(null); return p; }
+  // the ghost of your best heat, made the first time there is one
+  ghosted(g, t, dt, eye) { if (!g && !this.ghost) return; if (!this.ghost) { if (!this.assets.crowd) return; this.ghost = new GhostKiter(this.assets.crowd, this.assets.gear, this.assets.T); this.scene.add(this.ghost.group); } this.ghost.update(g, t, dt, this.waves, eye); }
   meet() { this.others?.meet(this.assets.crowd, this.assets.gear, this.assets.T, { low: 1, medium: 2, high: 3 }[this.qName] || 2, (p, v, k) => this.spray.burst(p, v, .5 + k, 6 + 40 * k | 0, .09 + .1 * k, .6 + .5 * k, .45), (x, z, r, a, t) => { const g = this.ocean.toGrid(this.waves, x, z, t); this.ocean.stamp(g[0], g[1], r, a); }, (...a) => this.otherWake(...a)); }
   // another kiter's board: the same water as yours, with fewer drops. b: board, T: where it goes, hard: how much the edge bites
   otherWake(k, b, T, sp, y, hard, t, dt) {

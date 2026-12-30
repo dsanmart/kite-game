@@ -192,6 +192,7 @@ Every jump is named and scored from what your body and the kite really did. In a
 - **Hands and feet:** six grabs, one foot, board-off, board-off 360, dark slide, handle pass.
 - **Unhooked:** raley and S-bend.
 - **Transitions:** the less ground you lose downwind, the more they are worth.
+- **Your ghost.** The best heat you ride at each spot comes back as a pale kiter beside you, with its points at every moment. Beat it and you become the next one. Switch it off in the settings.
 - **Seventeen challenges** you can do anywhere and two more at each spot outside Tarifa, saved in your browser.
 
 ## How it works
@@ -235,7 +236,7 @@ node test/play.cjs /tmp free
 node tools/media.cjs jump whale
 ```
 
-Other scenarios: `learn` `heat` `map` `beach` `cue` `camera` `views` `menu` `live` `turns` `jetty` `people` `gear` `ball` `goals` `days` `newtricks` `sealife` `phone` `quality` `sound` `style` `flow` `window` `kiters` `first` `lost` `shop` `walkin` `voice` `dakhla` `capetown` `lemorne` `hoodriver` `learndakhla`. `node test/sound.cjs /tmp/sound` records each kind of sound and measures it. After changing anything people say in `src/lines.js`, run `tools/voices.py`. `node tools/gear-bars.mjs` rides every kite and board and prints the bars you see in the shop. After rebuilding a model or a texture, run `node tools/pack-models.mjs` and `python tools/pack-textures.py`.
+Other scenarios: `learn` `heat` `map` `beach` `cue` `camera` `views` `menu` `live` `turns` `jetty` `people` `gear` `ball` `goals` `days` `newtricks` `sealife` `phone` `quality` `sound` `style` `flow` `window` `kiters` `first` `lost` `shop` `walkin` `voice` `dakhla` `capetown` `lemorne` `hoodriver` `learndakhla` `ghost`. `node test/sound.cjs /tmp/sound` records each kind of sound and measures it. After changing anything people say in `src/lines.js`, run `tools/voices.py`. `node tools/gear-bars.mjs` rides every kite and board and prints the bars you see in the shop. After rebuilding a model or a texture, run `node tools/pack-models.mjs` and `python tools/pack-textures.py`.
 
 ## Credits
 
