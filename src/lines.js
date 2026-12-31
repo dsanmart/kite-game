@@ -2,9 +2,16 @@
 export const FOLK = {
   hi: ['Hola!', 'Hey, nice board.', 'Buenas!', 'Hey there!', 'Morning!'], dodge: ['Whoa!', 'Careful!', 'Hey, hey!', 'Easy!'], bump: ['Ouch! Watch it.', 'Hey! I’m standing here.', 'Oof. Slow down!'], sand: ['Hey, mind the sand!', 'Watch the towel!'],
   talk: ['The Levante has been up for four days now.', 'I saw someone clear the jetty yesterday.', 'Water’s warm. You have no excuse.', 'Let the bar out before you turn round. Trust me.', 'Send the kite, wait for the pull, then pop.', 'I only came for the chips at the bar.', 'My kite is in a tree. Don’t ask.'],
-  sitting: ['I’m not moving until sunset.', 'Five more minutes in the sun.', 'You go. I’ll watch.'], bar: ['The bar is open. Life is good.', 'One more and I’ll go out. Maybe.'], five: ['Vamos!', 'Yes!', 'Good stuff.'], ball: ['So close!', 'Again, again!', 'Ha! The wind took it.'], dance: ['Come on then!'], danced: ['Eso es! You’ve got it.'],
+  sitting: ['I’m not moving until sunset.', 'Five more minutes in the sun.', 'You go. I’ll watch.'], bar: ['The bar is open. Life is good.', 'One more and I’ll go out. Maybe.'],
 };
-export const RIDER = { big: ['Woohoo!', 'Yes!', 'Let’s go!', 'Ha! Yes!', 'That was huge!'], crash: ['Oof.', 'Ow, ow, ow.', 'That one hurt.', 'Okay. I deserved that.'], lost: ['Hey! My board!', 'Where are you going?', 'No, no, no. Come back!'], back: ['Gotcha.', 'There you are.'], arms: ['My arms!'] };
+export const RIDER = {
+  hi: ['Hey!', 'Hola!', 'Morning!', 'All good?'],
+  reply: {
+    goal: ['I’ll give it a go.', 'Watch me.', 'On it.'], sitting: ['Enjoy it.', 'Save me a spot.'], bar: ['Save me one.', 'Later. Maybe two.'], any: ['Good to know.', 'Ha. True.', 'See you out there.'],
+    t0: ['Good. Day five is mine.'], t1: ['That might have been me.'], t2: ['None at all.'], t3: ['I’ll try that.'], t4: ['Send, wait, pop. Got it.'], t5: ['Best reason there is.'], t6: ['I won’t ask.'],
+  },
+  shop: { easy: ['I’m still learning. Be kind.'], air: ['I want to go high. Really high.'], free: ['Unhooked. My arms say yes.'], look: ['I’ll have a look around.'], all: ['Sold. All three.'], kite: ['Show me that kite.'], other: ['Hmm. Something else?'], one: ['This one. Thanks.'], bye: ['That’s all. Thanks!', 'See you on the water.'] },
+  big: ['Woohoo!', 'Yes!', 'Let’s go!', 'Ha! Yes!', 'That was huge!'], crash: ['Oof.', 'Ow, ow, ow.', 'That one hurt.', 'Okay. I deserved that.'], lost: ['Hey! My board!', 'Where are you going?', 'No, no, no. Come back!'], back: ['Gotcha.', 'There you are.'], arms: ['My arms!'] };
 export const KEEPER = {
   hello: ['Hola! Come in, come in. What are you after?', 'Buenas! Wind’s up. What do you need?', 'Ah, a customer. What are we riding today?'], taken: ['Good choice. It’s rigged and waiting.', 'Yours. Bring it back wet.', 'Hecho! Go and use it.', 'Nice. It suits you.'], bye: ['Suerte! Mind the jetty.', 'Go, go, before the wind drops.', 'Hasta luego!'],
   more: ['What else can I do for you?'], look: ['Take your time. Shout if you need me.', 'You can touch. Just don’t drip on it.'], where: ['Kites here, boards behind you, harnesses at the back.'], own: ['Now we’re talking. What colours?'], owned: ['It looks like nobody else’s. That is the point.'], less: ['Not enough wind for that one today. Take a big size, or wait.'], much: ['Too much wind for that one today. I warned you.'],
@@ -29,6 +36,9 @@ export const KEEPERS = {
 };
 export const keeperOf = id => { const o = KEEPERS[id]; return o ? { ...KEEPER, ...o, pitch: { ...KEEPER.pitch, free: 'You need a kite that waits for you, and boots. And strong arms.' }, kite: { ...KEEPER.kite, ...o.kite }, board: { ...KEEPER.board, ...o.board } } : KEEPER; };
 export const voiceOf = name => name.toLowerCase().replace(/[^a-z]/g, '');
+// how a line is meant, so that whoever hears it can react to it
+const FUNNY = /chips|in a tree|Maybe\.|no excuse|asked\.|if you fall in|until sunset|I’ll watch|robot|as a table|nephew|a letter|come and see me|Morocco|Brazil|Madagascar|Idaho|bad ideas|sand gets everywhere|swimming after|Another one|drip on it|nuking/, SURPRISE = /clear the jetty|over twenty metres|barge is coming|breaking today|like a mirror|for whales|four days/, WARM = /^(Hola|Buenas|Hey|Morning|Salam|Howzit|Bonzour|Welcome|Ah,|Well,|Yes|Vamos|Good)|suits you|Life is good|worth it|forgive|rigged|Suerte|Hasta|see you|Five more|Lekker|Yours/;
+export const moodOf = t => SURPRISE.test(t) ? 'surprised' : FUNNY.test(t) ? 'funny' : WARM.test(t) ? 'warm' : '';
 // a line's name in the sound files: the same words always get the same one
 export const key = t => { let h = 5381; for (const c of t) h = (h * 33 ^ c.codePointAt(0)) >>> 0; return h.toString(36); };
 export const flat = o => typeof o === 'string' ? [o] : Object.values(o).flatMap(flat);

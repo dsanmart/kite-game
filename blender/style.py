@@ -5,36 +5,65 @@ from PIL import Image, ImageDraw, ImageFont
 from tex import noise, fbm, smooth, band
 nu = lambda a: np.array(a, float) / (np.linalg.norm(a) + 1e-9)
 
-# ---------- hair: about 1000 narrow locks that start on the scalp and are swept back, longer at the neck
-def locks(head, scalp, normals, line, top, n=980, loose=90, seed=5, long=1.):
-    """head: cloth.Body of the head. scalp: points to grow from. line(P): height above the hairline. Returns verts, faces, uv, uv1, which lock each face belongs to, and the strand direction at every vertex"""
-    tan = []; rng = np.random.default_rng(seed); order = rng.permutation(len(scalp)); ok = [i for i in order if line(scalp[i][None])[0] > .0015]; keep = [ok[k % len(ok)] for k in range(n + loose)]
-    vs, fs, uv, uv1, own = [], [], [], [], []; SEG = 7
-    # neighbouring locks share a direction, so the hair falls in clumps instead of like a brush
-    cl = scalp[rng.choice(ok, 95)]; cd = rng.normal(size=(95, 3)) * [.34, .16, .16]; cll = rng.uniform(.78, 1.16, 95); cp_ = rng.uniform(0, 6.3, 95)
-    for q, i in enumerate(keep):
-        fly = q >= n; nn = normals[i]; p = scalp[i] + np.cross(nn, rng.normal(size=3)) * .0045 * rng.random(); g_ = np.argmin(((cl - p) ** 2).sum(1)); h = np.clip((p[2] - (top - .12)) / .12, 0, 1); front = np.clip(-(p[1] + .02) / .08, -1, 1); side = p[0] / .075
-        L = (.108 + .055 * h + .040 * smooth(.2, -.6, front)) * cll[g_] * rng.uniform(.80, 1.12) * (rng.uniform(.7, 1.15) if fly else 1); L *= (1 - .20 * smooth(.35, 1., front) * (1 - h)) * long
-        flow = np.array([side * .75, .95, -.28 - .65 * (1 - h)]) + cd[g_] + rng.normal(size=3) * .07; flow -= nn * (flow @ nn); d = nu(flow / np.linalg.norm(flow) + nn * (.24 * h + .15 + .25 * fly) * rng.uniform(.5, 1.3)); w0 = .0011 if fly else rng.uniform(.0030, .0078); ph, wv = cp_[g_] + rng.normal() * .35, rng.uniform(.0030, .0070); lift = .003 + .013 * rng.random() ** 1.5 + .010 * h + .008 * fly; a0 = rng.uniform(0, .55); a1 = a0 + (.05 if fly else rng.uniform(.28, .45)); col = rng.integers(0, 4); b0 = len(vs); st = L / SEG; tw = rng.normal() * .5; c = p + nn * .002; path = []
-        for k in range(SEG + 1):
-            u = k / SEG; dd, _ = head.dist(c[None], 8); g = head.N[head.t.query(c)[1]]; want = lift * smooth(0, .3, u) + .002
-            if dd[0] < want: c = c + g * (want - dd[0])
-            sd = nu(np.cross(d, g)); sd = nu(sd * np.cos(tw * u) + g * np.sin(tw * u)); path.append((c + sd * wv * np.sin(ph + u * 8.5) * u * 1.6, sd))
-            d = nu(d + np.array([0, .10, -.30 - .5 * u]) * (.55 + .25 * h) + rng.normal(size=3) * .035); d = nu(d - g * min(0, d @ g) * .9); c = c + d * st
-        mid = np.array([a for a, _ in path]); sds = np.array([b for _, b in path])
-        for _ in range(2): mid[1:-1] = (mid[:-2] + 2 * mid[1:-1] + mid[2:]) / 4; sds[1:-1] = sds[:-2] + 2 * sds[1:-1] + sds[2:]; sds /= np.linalg.norm(sds, axis=1, keepdims=True) + 1e-9
-        for k in range(SEG + 1):                                                    # smoothed: hair has no corners
-            u = k / SEG; w = w0 * (1 - .55 * u ** 1.8)
-            for s in (0, 1): vs.append(mid[k] + sds[k] * (s * 2 - 1) * w); uv.append(((col + a0 + (a1 - a0) * s) / 4, u * .995)); uv1.append((L * u ** 1.6 * (1.25 if fly else 1), q / len(keep)))
-        g_ = np.gradient(mid, axis=0); g_ /= np.linalg.norm(g_, axis=1, keepdims=True) + 1e-9; tan += [t for t in g_ for _ in (0, 1)]
-        for k in range(SEG): a = b0 + k * 2; fs.append((a, a + 1, a + 3, a + 2)); own.append(q)
-    return np.array(vs), fs, np.array(uv), np.array(uv1), np.array(own), np.array(tan)
+# ---------- the rider's own hair: long, bleached by the sun and blown about, down to the jaw and the neck. Heavy locks that lie over each other, and single strands on the outline
+class Hairline:
+    """signed distance to the edge of the hair, > 0 where it grows. The edge is a line drawn round the head: angle from the front, height"""
+    A = np.radians([0, 14, 28, 40, 50, 57, 59.5, 61, 69, 71.5, 76, 92, 104, 112, 122, 138, 160, 180.]); Z = np.array([.8920, .8912, .8868, .8785, .8650, .8465, .822, .796, .793, .820, .8325, .8375, .8315, .811, .785, .763, .748, .743]); K = .078
+    def __init__(s, y0):
+        from scipy.interpolate import PchipInterpolator
+        s.y0 = y0; a = np.linspace(0, np.pi, 700); s.f = PchipInterpolator(s.A, s.Z); L = np.stack([a * s.K, s.f(a)], 1); from scipy.spatial import cKDTree; s.t = cKDTree(L)
+    def __call__(s, P): a = np.arctan2(np.abs(P[:, 0]), -(P[:, 1] - s.y0)); d, _ = s.t.query(np.stack([a * s.K, P[:, 2]], 1)); return np.where(P[:, 2] > s.f(a), d, -d)
+def roomy(P, line): return (1 - .30 * smooth(-.015, .025, P[:, 1]) * smooth(.875, .835, P[:, 2])) * (1 - .22 * smooth(.880, .905, P[:, 2]) * smooth(-.02, -.09, P[:, 1])) * (1 - .52 * smooth(.012, .0, line(P)) - .30 * smooth(.895, .855, P[:, 2]) * (1 - .3 * smooth(.012, .0, line(P))))        # short hair needs roots closer together
+def scatter(V, N, faces, mask, space, edge, n=2900, seed=7):
+    """evenly spread points on part of a surface, with its direction"""
+    from scipy.spatial import cKDTree
+    rng = np.random.default_rng(seed); T = np.array([(f[0], f[k], f[k + 1]) for f in faces for k in range(1, len(f) - 1)]); ar = np.linalg.norm(np.cross(V[T[:, 1]] - V[T[:, 0]], V[T[:, 2]] - V[T[:, 0]]), axis=1); k = rng.choice(len(T), 60000, p=ar / ar.sum()); w = rng.dirichlet((1, 1, 1), 60000); P = (V[T[k]] * w[..., None]).sum(1); Q = (N[T[k]] * w[..., None]).sum(1); ok = mask(P); P, Q = P[ok], Q[ok]; rho = space(P); Q /= np.linalg.norm(Q, axis=1, keepdims=True); lo, hi = .001, .02
+    for _ in range(14):                                                          # the spacing that gives about n points
+        r = (lo + hi) / 2; t = cKDTree(P); free = np.ones(len(P), bool); keep = []
+        for i in range(len(P)):
+            if free[i]: keep.append(i); free[t.query_ball_point(P[i], r * rho[i])] = False
+            if len(keep) > n * 1.6: break
+        lo, hi = (r, hi) if len(keep) > n else (lo, r)
+    keep = np.array(keep); keep = keep[rng.random(len(keep)) < .22 + .78 * smooth(.0, .0080, edge(P[keep]))]        # thins out over the last eight millimetres
+    return P[keep], Q[keep]
+def dome(P, top, y0, eye, k=1.):
+    """the crown of a full head of hair: everything on it stands up to two and a half centimetres higher than the skull, nothing at the hairline"""
+    P = P.copy(); P[..., 2] += k * .0220 * np.exp(-((P[..., 0] / .064) ** 2 + ((P[..., 1] - y0 + .006) / .082) ** 2) ** 1.4) * smooth(eye + (top - eye) * .55, top - .012, P[..., 2]); return P
+def mop(H, pts, nrm, line, top, y0, eye, seed=5, loose=46, fringe=190):
+    """H: what the hair rests on, head, neck and shoulders. Returns verts, faces, uv, uv1, which card each face belongs to, and the strand direction at every vertex"""
+    from mane import flow, gather, curl, unit; from scipy.spatial import cKDTree
+    rng = np.random.default_rng(seed); X = np.array; m0 = len(pts); ft = np.nonzero((pts[:, 1] < y0 - .060) & (line(pts) < .030) & (pts[:, 2] > eye + .055))[0]; k_ = rng.choice(ft, fringe); pts = np.concatenate([pts, pts[k_] + np.cross(nrm[k_], rng.normal(size=(fringe, 3))) * .0035]); nrm = np.concatenate([nrm, nrm[k_]]); own = np.arange(len(pts)) >= m0; m0 = len(pts); low = np.nonzero(pts[:, 2] < eye + (top - eye) * .80)[0]; fl = rng.choice(low, loose, replace=False); own = np.r_[own, np.zeros(loose, bool)]; p, n = np.concatenate([pts, pts[fl]]), np.concatenate([nrm, nrm[fl]]); m = len(p); fly = np.arange(m) >= m0; e = line(p); hh = top - eye; SEG = 8
+    # every lock has its own direction, length and height: neighbours overlap instead of lying side by side
+    g0 = rng.choice(m0, 132, replace=False); lk = cKDTree(p[g0]).query(p)[1]; cd = (rng.normal(size=(132, 3)) * [.30, .20, .14])[lk]; cl = rng.uniform(.74, 1.14, 132)[lk]; ch = rng.random(132)[lk]; fr = rng.random(132)[lk]
+    up_ = smooth(eye + hh * .30, eye + hh * .88, p[:, 2]); x = p[:, 0] - .022 + .046 * (rng.random(132)[lk] - .5); cross = (rng.random(132)[lk] < .16) & (up_ > .5) & (p[:, 1] > y0 - .062); sg = np.where((x > 0) ^ cross, 1., -1.); sd = sg * smooth(0, .016, np.abs(x)); up = up_; f = smooth(y0 + .0, y0 - .085, p[:, 1]); bk = smooth(y0 - .01, y0 + .06, p[:, 1]); edge = smooth(.014, .0, e)
+    fall = own | (f > .55) * (fr < .16) * (up > .25)                                      # some of the front locks fall over the forehead, the rest go back over the head
+    side = (1 - up) * (1 - bk); a = np.stack([sd * (.50 + .36 * f) * (1 - .5 * bk), .80 - .62 * f * (fr < .72) - .55 * side * (fr < .6), -.18 - .60 * (1 - up) - .5 * side], 1); a[fall] = np.stack([sd * .55, -.55 + 0 * x, -.25 + 0 * x], 1)[fall]; a = unit(a + cd * np.where(own, .7, 1)[:, None] + rng.normal(size=(m, 3)) * np.where(own, .22, 0)[:, None]); a = unit(a - n * (a * n).sum(1, keepdims=True))
+    L = (.112 + .062 * up + .014 * bk * (1 - up)) * cl * rng.uniform(.84, 1.08, m) * (1 - .10 * edge); L = np.where(fall, np.minimum(L * .62, np.maximum(.022, (p[:, 2] - eye - .022) * 1.2)) * np.where(own, rng.uniform(.55, 1.1, m), 1), L); L *= np.where(fly, rng.uniform(.7, 1.12, m), 1); L = np.minimum(L, np.maximum(.045, p[:, 2] - (eye - .152)) + .075 * up + .010)
+    lift = .0026 + (.0056 + .0160 * up) * (.25 + .75 * ch) * rng.uniform(.55, 1., m) * (1 - .55 * edge) + .0025 * fly + .004 * cross; d = unit(a + n * ((.62 * up * (.4 + .6 * f) + .16) * rng.uniform(.7, 1.3, m) * (1 - .3 * edge))[:, None])
+    # over the ears and at the temples a lock keeps to the head, below them it hangs free
+    def pull(c, d, u, g):
+        face = smooth(.062, .046, np.abs(c[:, 0])) * smooth(y0 - .05, y0 - .085, c[:, 1]) * smooth(eye + hh * .52, eye + hh * .30, c[:, 2]); out = c - X([0, y0 + .01, 0]); out[:, 2] = 0; out = unit(out); flick = float(smooth(.55, 1., np.float64(u)))
+        return np.stack([sg * face * 1.3, .05 + .9 * face, -.42 - .30 * u + 0 * x], 1) + out * (flick * (.26 * ch - .08))[:, None] - g * (np.clip((H.dist(c, 8)[0] - lift * 1.15) / .012, 0, 1.4) * smooth(eye - .020, eye + .030, c[:, 2]) * smooth(.040, .066, np.abs(c[:, 0])))[:, None]
+    P, S = flow(H, p - n * .0008, n, d, L, SEG, lambda u: lift * smooth(0, .28, np.array(u)) + .0015, pull, rng=rng, jit=.030, tw=.55)
+    def bend(w, r): return lambda G: curl(G, unit(np.cross(unit(np.gradient(G, axis=1)), [0, 1., .2])), r * rng.uniform(.5, 1.6, len(G)), rng.uniform(.6, w, len(G)), rng, .5)[0]
+    Q = gather(P[:m0], p[:m0], 260, rng, .60, bend(1.2, .0030), .30, .03); u = np.linspace(0, 1, SEG); far = np.linalg.norm(p[:m0] - p[g0][lk[:m0]], axis=1); w = (.86 * smooth(.05, .62, u))[None, :, None] * np.where(own[:m0], .35, 1)[:, None, None] * smooth(.05, .02, far)[:, None, None]; G = P[g0] + (bend(1.7, .0125)(P[g0]) - P[g0]) * (1 - .55 * up[g0])[:, None, None]; Q = Q * (1 - w) + (G[lk[:m0]] + (Q[:, :1] - P[g0][lk[:m0]][:, :1]) * .20) * w; P = np.concatenate([Q, P[m0:]]); tw = rng.normal(size=m) * .30
+    # pulled together, a lock can end up inside the head: out again
+    for _ in range(2):
+        for k in range(1, SEG): dd, near = H.dist(P[:, k], 8); g = H.N[H.t.query(P[:, k])[1]]; P[:, k] -= g * (np.clip(dd - (.0075 + .0070 * ch), 0, .05) * smooth(eye + hh * .45, eye + hh * .75, P[:, k, 2]))[:, None] * (near < .08)[:, None]; P[:, k] += g * np.clip(.0022 + lift * .45 * smooth(0, .3, u[k]) + .0070 * smooth(.030, .014, np.abs(P[:, k, 2] - eye - .008)) * smooth(.050, .066, np.abs(P[:, k, 0])) - dd, 0, .05)[:, None] * (near < .08)[:, None]
+    P = dome(P, top, y0, eye, .84 + .16 * smooth(0, .25, u)[None] * (.6 + .8 * ch[:, None]))
+    for _ in range(2): P[:, 1:-1] = (P[:, :-2] + 2 * P[:, 1:-1] + P[:, 2:]) / 4
+    T = unit(np.gradient(P, axis=1)); W0 = np.where(fly, rng.uniform(.0007, .0014, m), rng.uniform(.0038, .0066, m) * (1 - .22 * up) * (1 - .66 * edge) * np.where(own, rng.uniform(.30, .62, m) / (1 - .55 * edge), 1)); W = W0[:, None] * np.interp(u, [0, .25, .6, .85, 1], [.70, 1, .86, .46, .06])[None]
+    a0 = rng.uniform(0, .32, m); a1 = a0 + np.where(fly, .07, rng.uniform(.46, .68, m)); col = rng.integers(0, 4, m); V = np.stack([P - S * W[..., None], P + S * W[..., None]], 2).reshape(-1, 3); uv = np.stack([np.stack([np.repeat(((col + q) / 4)[:, None], SEG, 1), np.repeat(u[None], m, 0) * np.where(fly, .90, rng.uniform(.50, .70, m))[:, None]], 2) for q in (a0, a1)], 2).reshape(-1, 2)
+    soft = L[:, None] * u[None] ** 1.5 * (np.where(fly, 1.25, .55 + .35 * up) * np.where(fall, .15, 1))[:, None]; uv1 = np.repeat(np.stack([soft, np.repeat(((lk * 7 % 40 + rng.random(m) * .98) / 40)[:, None], SEG, 1)], 2)[:, :, None], 2, 2).reshape(-1, 2); b = np.arange(m)[:, None] * SEG * 2 + np.arange(SEG - 1)[None] * 2; F = np.stack([b, b + 1, b + 3, b + 2], 2).reshape(-1, 4)
+    return V, [tuple(map(int, q)) for q in F], uv, uv1, np.repeat(np.arange(m), SEG - 1), np.repeat(T[:, :, None], 2, 2).reshape(-1, 3)
 
-def whiskers(points, normals, length, width, down, seed=4):
-    """short single hairs: eyebrows and beard. down(P, N): the way they lie"""
-    rng = np.random.default_rng(seed); vs, fs, root, tan = [], [], [], []
+def whiskers(points, normals, length, width, down, seed=4, rough=.16, short=False, curl=None):
+    """single hairs: eyebrows, beard, lashes, the soft edge of the hair. down(P, N): the way they lie. short: one tapered triangle each. curl: how far the tip turns up or down on its own side"""
+    rng = np.random.default_rng(seed); vs, fs, root, tan = [], [], [], []; length = np.broadcast_to(length, len(points))
     for i, (p, n) in enumerate(zip(points, normals)):
-        d = down(p, n); d = d - n * (d @ n); d = nu(nu(d) + n * rng.uniform(.25, .75) + rng.normal(size=3) * .16); L = length * rng.uniform(.6, 1.25); sd = nu(np.cross(d, n)) * width / 2; b = len(vs); q = nu(d + np.array([0, 0, -.35])); vs += [p - sd, p + sd, p + d * L * .55 + sd * .7, p + d * L * .55 - sd * .7, p + d * L * .55 + q * L * .45]; fs += [(b, b + 1, b + 2, b + 3), (b + 3, b + 2, b + 4)]; root += [i] * 5; tan += [d] * 5
+        d = down(p, n); d = np.array(d, float) if curl else d - n * (d @ n); d = nu(nu(d) + n * rng.uniform(.25, .75) * (0 if curl else min(1, rough / .16)) + rng.normal(size=3) * rough); L = length[i] * rng.uniform(.6, 1.25); sd = nu(np.cross(d, [0, 0, 1.] if curl else n)) * width / 2; b = len(vs); q = nu(d + np.array([0, 0, -.35 if not curl else curl * (1 if d[2] > -.12 else -.6)]))
+        if short: vs += [p - sd, p + sd, p + d * L * .6 + q * L * .4]; fs += [(b, b + 1, b + 2)]; root += [i] * 3; tan += [d] * 3; continue
+        vs += [p - sd, p + sd, p + d * L * .55 + sd * .7, p + d * L * .55 - sd * .7, p + d * L * .55 + q * L * .45]; fs += [(b, b + 1, b + 2, b + 3), (b + 3, b + 2, b + 4)]; root += [i] * 5; tan += [d] * 5
     return np.array(vs), fs, np.array(root), np.array(tan)
 
 def strands(size=1024):
@@ -42,9 +71,11 @@ def strands(size=1024):
     rng = np.random.default_rng(9); W = size; R = np.zeros((size, W)); G = np.zeros((size, W)) + .5; B = np.zeros((size, W)); v = np.linspace(0, 1, size); c = W // 4
     for l in range(4):
         x = np.arange(c) / c
-        for s in range(105):
-            r = rng.random(); x0 = .5 + (r - .5) * .92; end = 1 - .30 * abs(r - .5) * 2 * rng.random() - .42 * rng.random() ** 1.6; ph, am = rng.uniform(0, 6.3), rng.uniform(.006, .045); th = rng.choice([rng.uniform(.0018, .0034), rng.uniform(.0040, .0085)], p=[.62, .38]); tone = rng.uniform(.10, 1); cx = x0 + (0.5 - x0) * .32 * v ** 2 + am * np.sin(ph + v * rng.uniform(4, 10)) * v; w = th * np.clip((end - v) / .30, 0, 1) ** .6
-            d = np.abs(x[None] - cx[:, None]); a = np.clip((w[:, None] - d) / .0022 + .5, 0, 1) * (w[:, None] > .0006); q = slice(l * c, l * c + c); G[:, q] = G[:, q] * (1 - a) + (tone * (1 - .5 * (d / np.maximum(w[:, None], 1e-4)) ** 2)) * a; R[:, q] = np.maximum(R[:, q], a); B[:, q] = B[:, q] * (1 - a) + rng.random() * a
+        # strands gather in small tufts that end at different lengths, so a lock still has a torn, fibrous tip when it is only a few pixels wide
+        tc = (np.arange(8) + rng.uniform(.25, .75, 8)) / 8; te, tt, tw_ = rng.permutation(np.linspace(.48, 1., 8)), rng.uniform(.45, 1., 8), rng.uniform(.35, .85, 8)
+        for s in range(170):
+            st_ = .13 * rng.random() ** 1.5; r = .03 + .94 * rng.random(); g = np.argmin(np.abs(tc - r)); end = te[g] * (1 - .30 * rng.random() ** 1.6); ph, am = rng.uniform(0, 6.3), rng.uniform(.003, .018); th = rng.choice([rng.uniform(.0016, .0028), rng.uniform(.0030, .0052)], p=[.7, .3]); tone = np.clip(tt[g] * rng.uniform(.62, 1.1), .15, 1); cx = r + (tc[g] - r) * tw_[g] * v ** 1.6 + am * np.sin(ph + v * rng.uniform(3, 8)) * v; w = th * np.clip((end - v) / .50, 0, 1) ** .7 * np.clip((v - st_) / .03, 0, 1)
+            d = np.abs(x[None] - cx[:, None]); a = np.clip((w[:, None] - d) / .0024 + .5, 0, 1) * np.clip(w[:, None] / .0011, 0, 1); q = slice(l * c, l * c + c); G[:, q] = G[:, q] * (1 - a) + (tone * (1 - .45 * (d / np.maximum(w[:, None], 1e-4)) ** 2)) * a; R[:, q] = np.maximum(R[:, q], a); B[:, q] = B[:, q] * (1 - a) + rng.random() * a
     return Image.fromarray((np.clip(np.stack([R, G, B], 2), 0, 1) * 255).astype(np.uint8))
 
 # ---------- ink

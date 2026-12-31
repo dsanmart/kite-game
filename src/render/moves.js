@@ -30,7 +30,7 @@ export class Moves {
       // nothing much to do for a few seconds: one hand comes off the bar
       if (ride) { const easy = S.speed > 5 && Math.abs(S.steer) < .32 && S.load < .01 && !S.turning && S.edge < .97 && !(S.stumble > .02) && this.T.land == null && !S.cheer && !(S.drag > .05) && !(S.shaka > .05); this.calm = easy ? this.calm + dt : 0; if (this.calm > 3.2 && !this.solo) { this.solo = ['hang', 'flick', 'wing'][this.nth++ % 3]; this.T.solo = 0; } if (this.solo) { const T = this.T.solo += dt, L = this.solo === 'flick' ? secs('flick') : 5.5, w = this.ease('solo', easy && T < L - .3 ? 1 : 0, easy ? 5 : 16, dt); this.mix(this.solo, T, w); if (T > .4 && w < .02) { this.solo = null; this.calm = -2.5; } } }
       this.mix('soul', t, this.ease('soul', S.drag || 0, 7, dt)); const sk = this.ease('shaka', S.shaka > .02 ? 1 : 0, 10, dt); this.mix('shaka', t, sk);
-      if (ride && S.cheer && MOVES[S.cheer]) { const T = S.cheerT, L = secs(S.cheer); this.mix(S.cheer, T, sm(0, .16, T) * sm(L, L - .4, T) * (1 - sm(0, .15, S.load)) * (1 - (S.drag || 0))); }
+      if (ride && S.cheer && MOVES[S.cheer] && !S.unhooked) { const T = S.cheerT, L = secs(S.cheer); this.mix(S.cheer, T, sm(0, .16, T) * sm(L, L - .4, T) * (1 - sm(0, .15, S.load)) * (1 - (S.drag || 0))); }
       const ws = this.since('wob', S.stumble > .02, dt); this.mix('wobble', ws, sm(0, .25, S.stumble || 0));
     } else if (air) {
       const T = this.T.up = (this.T.up ?? 0) + dt, big = S.popped ? 'pop' : 'lift'; at('float', t, g); this.now = 'float'; if (T <= dt * 1.5) { this.sig = ['floatOne', 'floatPoke', 'floatLay'][this.nair = ((this.nair ?? -1) + 1) % 3]; } this.mix(this.sig || 'floatOne', T, this.ease('sig', T > .45 && S.clear > 2.2 && S.tta > .95 && !S.pass && !(S.boardOff > .02) ? .92 : 0, S.tta > .95 ? 4.5 : 9, dt)); this.mix(big, T, sm(.82, .5, T));
@@ -43,6 +43,8 @@ export class Moves {
       const off = S.boardOff || 0, ot = this.since('off', off > .02, dt); const os = this.ease('offs', off > .5 && Math.abs(yv) > 1.2 ? 1 : 0, 9, dt), ost = this.since('offs', os > .05, dt); this.mix('boardOff', ot, sm(0, .5, off)); this.mix('offSpin', ost, sm(0, .5, off) * os, (Math.sign(yv) || 1) * -m);
       if (S.pass > 0) this.mix('pass', S.pass * secs('pass'), sm(0, .10, S.pass) * sm(1, .90, S.pass), -S.passDir * m);
     } else { at('swim', t, g); this.now = 'swim'; if (S.mode === 'crash') { g[I.d] = .62 + .12 * Math.sin(t * 9); g[I.sf] = 18 + 20 * Math.sin(t * 7.3); g[I.ss] = 16 * Math.sin(t * 5.1); g[I.st] = 22 * Math.sin(t * 6.2); g[I.kn] = .7 + .25 * Math.sin(t * 8.1); } }
+    // unhooked, the hands are all that holds the kite: whatever else is going on, they stay on the bar
+    if (S.unhooked) { g[I.aw] = g[I.bw] = g[I.sh] = g[I.fi] = 0; this.solo = null; this.calm = 0; }
     if (!this.ready) { this.x.set(g); this.ready = true; }
     // springs: no overshoot on the legs, a touch on everything loose
     const h = Math.min(dt, .05), pop = air && (this.T.up ?? 9) < .3 || this.T.land != null && this.T.land < .3 ? 1.7 : 1; for (let k = 0; k < N; k++) { const w = W[k] * pop, z = Z[k], n = Math.max(1, Math.ceil(h * w * 2)), q = h / n; for (let i = 0; i < n; i++) { this.v[k] += ((g[k] - this.x[k]) * w * w - 2 * z * w * this.v[k]) * q; this.x[k] += this.v[k] * q; } }

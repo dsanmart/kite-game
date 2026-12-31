@@ -50,7 +50,7 @@ def desert(x, y):
 def desert_col(x, y, H, sl):
     n, m = fbm(x / 300, y / 300, 50, 5), fbm(x / 45, y / 45, 60, 4); C = lay(np.full(H.shape + (3,), (.62, .47, .30)), (.72, .59, .41), sm(.35, .65, n)); return lay(C, np.array((.42, .27, .165)) * (.8 + .4 * m)[..., None] * (.9 + .22 * np.sin(H / 3.2))[..., None], sm(.22, .55, sl + .25 * (m - .5)))
 LAND = { # terrain, colours, sun (azimuth, elevation), nearest and furthest, haze (metres until two thirds is air)
-    'capetown': (table, table_col, (122, 16), 7000, 62000, 30000), 'lemorne': (morne, morne_col, (120, 38), 900, 18000, 15000), 'hoodriver': (gorge, gorge_col, (140, 31), 1300, 70000, 34000), 'dakhla': (desert, desert_col, (110, 42), 3800, 14000, 16000) }
+    'capetown': (table, table_col, (122, 16), 7000, 62000, 15000), 'lemorne': (morne, morne_col, (120, 38), 900, 18000, 7000), 'hoodriver': (gorge, gorge_col, (140, 31), 1300, 70000, 14000), 'dakhla': (desert, desert_col, (110, 42), 3800, 14000, 9000) }
 def paint(name, sky, light=1.):
     f, colour, (saz, sel), r0, r1, haze = LAND[name]; im = np.asarray(Image.open(sky).convert('RGB'), float) / 255; Hh, Ww = im.shape[:2]; lin = im ** 2 * 4; SS = 2; W, EYE = Ww * SS, 2.5; R = r0 * (r1 / r0) ** np.linspace(0, 1, 1500); rows = SS * (420 * Hh // 1024); el = ((np.arange(rows) + .5) / (Hh * SS)) ** 2 * np.pi / 2
     az = (np.arange(W) + .5) / W * 2 * np.pi - np.pi; out = np.zeros((rows, W, 3), np.float32); al = np.zeros((rows, W), np.float32); sun = np.array([np.cos(saz * D) * np.cos(sel * D), np.sin(saz * D) * np.cos(sel * D), np.sin(sel * D)]); B = 1024
@@ -59,8 +59,8 @@ def paint(name, sky, light=1.):
         k, j = np.nonzero(hit); if_ = idx[k, j]; e0, e1 = E[k, if_ - 1], E[k, if_]; u = np.clip((el[j] - e0) / np.maximum(e1 - e0, 1e-9), 0, 1); r = R[if_ - 1] + (R[if_] - R[if_ - 1]) * u; px, py = np.cos(A[k]) * r, np.sin(A[k]) * r; st = np.maximum(2., r * .0010); h = f(px, py); gx, gy = (f(px + st, py) - f(px - st, py)) / (2 * st), (f(px, py + st) - f(px, py - st)) / (2 * st); sl = np.hypot(gx, gy); nl = np.stack([-gx, -gy, np.ones_like(gx)], 1) / np.sqrt(1 + sl ** 2)[:, None]
         lit = np.clip(nl @ sun, 0, 1)
         for q in (1, 2.2, 4.5, 9, 18, 36, 70): d = st * 2 * q; lit = lit * sm(-.02 * d, .03 * d, h + d * np.tan(sel * D) - f(px + np.cos(saz * D) * d, py + np.sin(saz * D) * d))      # shadows
-        c = colour(px, py, h, sl); top = lin[Hh // 3].mean(0); warm = np.array((1, .80, .56)) if sel < 20 else np.array((1, .90, .74)); c = c * (warm * lit[:, None] * 2.6 * light + top * 1.5 * (.55 + .45 * nl[:, 2:3]) + .02); air = 1 - np.exp(-r / haze); col = (A[k] / (2 * np.pi) + .5) * Ww; hz = lin[Hh - 1 - 60 * Hh // 1024][np.clip(col.astype(int), 0, Ww - 1)]
-        hz = hz * .55 + hz.mean(1, keepdims=True) * np.array((.36, .44, .54)); out[j, a + k] = c * (1 - air[:, None]) + hz * air[:, None]; al[j, a + k] = 1
+        c = colour(px, py, h, sl); top = lin[Hh // 3].mean(0); warm = np.array((1, .92, .81)) if sel < 20 else np.array((1, .95, .87)); c = c * (warm * lit[:, None] * 2.6 * light + top * 1.5 * (.55 + .45 * nl[:, 2:3]) + .02); air = 1 - np.exp(-r / haze); col = (A[k] / (2 * np.pi) + .5) * Ww; hz = lin[Hh - 1 - 60 * Hh // 1024][np.clip(col.astype(int), 0, Ww - 1)]
+        hz = hz * .70 + hz.mean(1, keepdims=True) * np.array((.26, .285, .32)); out[j, a + k] = c * (1 - air[:, None]) + hz * air[:, None]; al[j, a + k] = 1
     n = rows // SS; o = (out * al[..., None]).reshape(n, SS, Ww, SS, 3).mean((1, 3)); q = al.reshape(n, SS, Ww, SS).mean((1, 3)); low = lin[::-1][:n]; low[:] = low * (1 - q[..., None]) + o; res = np.sqrt(np.clip(lin / 4, 0, 1)); return (np.clip(res, 0, 1) * 255 + .5).astype(np.uint8)
 if __name__ == '__main__':
     r = paint(sys.argv[1], sys.argv[2], float(sys.argv[4]) if len(sys.argv) > 4 else 1.); Image.fromarray(r).save(sys.argv[3], **({'quality': 86, 'method': 6} if sys.argv[3].endswith('webp') else {})); print(sys.argv[1], 'ok')

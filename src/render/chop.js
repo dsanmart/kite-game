@@ -27,19 +27,21 @@ export class Chop {
         float w = sqrt(9.81 * kl * (1. + kl * kl * 7.4e-6)) * t; vec2 e = vec2(cos(w), -sin(w)); vec2 H = cm(h.xy, e) + cm(h.zw, vec2(e.x, -e.y)); vec2 iH = vec2(-H.y, H.x);
         vec2 sx = iH * k.x, sz = iH * k.y, sq = -H * kl;           // slope x, slope z, squeeze; real pairs are packed as a + i b
         o = vec4(sx + vec2(-sz.y, sz.x), H + vec2(-sq.y, sq.x)); }`, { h0: { value: null }, t: { value: 0 }, dk: { value: 1 }, amp: { value: 1 }, N: { value: N } });
-    this.fft = new Pass(/* glsl */`uniform sampler2D src; uniform int N, sub; uniform bool horiz;
-      vec2 cm(vec2 a, vec2 b){ return vec2(a.x*b.x-a.y*b.y, a.x*b.y+a.y*b.x); }
-      void main(){ ivec2 p = ivec2(gl_FragCoord.xy); int i = horiz ? p.x : p.y; int half_ = N / 2; int base = (i / sub) * (sub / 2) + i % (sub / 2); int m = i % sub;
-        ivec2 a = horiz ? ivec2(base, p.y) : ivec2(p.x, base), b = horiz ? ivec2(base + half_, p.y) : ivec2(p.x, base + half_); vec4 A = texelFetch(src, a, 0), B = texelFetch(src, b, 0);
-        float an = 6.28318531 * float(m) / float(sub); vec2 w = vec2(cos(an), sin(an)); o = A + vec4(cm(w, B.xy), cm(w, B.zw)); }`, { src: { value: null }, N: { value: N }, sub: { value: 2 }, horiz: { value: true } });
+    // two steps of the transform in one go: half as many passes. two: whether the second step is there (128 is an odd number of steps)
+    this.fft = new Pass(/* glsl */`uniform sampler2D src; uniform int N, sub; uniform bool horiz, two;
+      vec4 at(int i){ ivec2 p = ivec2(gl_FragCoord.xy); return texelFetch(src, horiz ? ivec2(i, p.y) : ivec2(p.x, i), 0); }
+      vec4 turn(vec4 v, int m, int n){ float an = 6.28318531 * float(m) / float(n); vec2 w = vec2(cos(an), sin(an)); return vec4(w.x*v.x-w.y*v.y, w.x*v.y+w.y*v.x, w.x*v.z-w.y*v.w, w.x*v.w+w.y*v.z); }
+      vec4 step1(int i, int s){ int h = s / 2, b = (i / s) * h + i % h; return at(b) + turn(at(b + N / 2), i % s, s); }
+      void main(){ int i = horiz ? int(gl_FragCoord.x) : int(gl_FragCoord.y); if (!two) { o = step1(i, sub); return; } int s = sub * 2, b = (i / s) * sub + i % sub; o = step1(b, sub) + turn(step1(b + N / 2, sub), i % s, s); }`, { src: { value: null }, N: { value: N }, sub: { value: 2 }, horiz: { value: true }, two: { value: true } });
     this.copy = new Pass('uniform sampler2D src; void main(){ o = texelFetch(src, ivec2(gl_FragCoord.xy), 0); }', { src: { value: null } });
   }
-  update(t) {
-    const r = this.r;
-    for (const c of this.c) {
+  // dt: at 40 frames a second or more the two layers take turns, so each still moves at 20 or more
+  update(t, dt = 1) {
+    const r = this.r, turn = this.turn = ((this.turn || 0) + 1) % 2, both = !(dt > 0 && dt < .025) || !this.made; this.made = true;
+    for (const [i, c] of this.c.entries()) { if (!both && i !== turn) continue;
       Object.assign(this.spec.u.h0, { value: c.h0 }); this.spec.u.t.value = t; this.spec.u.dk.value = 2 * Math.PI / c.L; this.spec.u.amp.value = this.amp; this.spec.render(r, c.a);
       let a = c.a, b = c.b;
-      for (const h of [true, false]) for (let s = 2; s <= this.N; s *= 2) { this.fft.u.src.value = a.texture; this.fft.u.sub.value = s; this.fft.u.horiz.value = h; this.fft.render(r, b); [a, b] = [b, a]; }
+      for (const h of [true, false]) for (let s = 2; s <= this.N; s *= 4) { this.fft.u.src.value = a.texture; this.fft.u.two.value = s * 2 <= this.N; this.fft.u.sub.value = s; this.fft.u.horiz.value = h; this.fft.render(r, b); [a, b] = [b, a]; }
       this.copy.u.src.value = a.texture; this.copy.render(r, c.out);
     }
     r.setRenderTarget(null);

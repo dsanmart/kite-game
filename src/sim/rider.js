@@ -130,8 +130,8 @@ export class Sim {
     if (!air && want.y < .58) { const h = norm(V(want.x, 0, want.z), V(-1, 0, 0)); want = V(h.x * .815, .58, h.z * .815); }
     if (this.mode === 'crash' || walk) want = V(0, 1, 0);
     this.up = norm(lerpV(this.up, want, 1 - Math.exp(-dt * (air ? 4 : 7))));
-    // style, nothing more: lay out and trail a hand, throw a shaka
-    { const r = this.mode === 'ride' && this.modeT > .7 && !inp.load; this.drag = approach(this.drag || 0, r && inp.grabF && this.speed > 3 ? 1 : 0, 3.2, dt); this.shaka = Math.max(0, r && inp.grabB && !inp.grabF ? 1 : (this.shaka || 0) - dt * (r ? 1.1 : 6)); }
+    // style, nothing more: lay out and trail a hand, throw a shaka. Not unhooked: then both hands are needed on the bar
+    { const r = this.mode === 'ride' && this.modeT > .7 && !inp.load && !this.unhooked; this.drag = approach(this.drag || 0, r && inp.grabF && this.speed > 3 ? 1 : 0, 7, dt); this.shaka = Math.max(0, r && inp.grabB && !inp.grabF ? 1 : (this.shaka || 0) - dt * (r ? 1.1 : 6)); }
     this.absorb = approach(this.absorb, 0, 4, dt); this.stumbleT = Math.max(0, (this.stumbleT || 0) - dt * 1.1); this.stanceT = Math.min(1, this.stanceT + dt * 2.2);
     this.contacts(inp, dt); this.turns.step(this, dt);
   }
@@ -281,18 +281,32 @@ export class Sim {
     return (-v + Math.sqrt(v * v + 2 * a * h)) / a;
   }
   // out of the water: the kite stays overhead and you walk. A and D turn, W and S go forward and back, Space runs
-  // a = { clip, dur, loop, x, z, h, what, at }: stand still and do something. Moving off again ends it
-  startAct(a) { if (this.mode !== 'walk' || this.act && !a.force) return false; this.act = { ...a, t0: this.t }; return true; }
+  // a = { clip, dur, loop, x, z, h, walk, what, at }: do something for a while. With walk you first go to x, z on your own feet and turn to h;
+  // the clock t0 starts when you are there (on). hold: seconds in which nothing stops it. After that, moving off ends it
+  startAct(a) { if (this.mode !== 'walk' || this.act && !a.force) return false; this.act = { ...a, t0: this.t, was: this.t, on: !a.walk, v: { x: this.vel.x, z: this.vel.z } }; if (a.walk) this.walkV = 0; return true; }
   acting(inp, dt) {
-    const a = this.act, t = this.t - a.t0; if (a.what && !a.done && t >= a.at) { a.done = true; if (a.what === 'gear') this.toggleGear(); }
-    if (!a.loop && t > a.dur || t > (a.free ?? a.dur * .7) && (inp.edge || inp.turn || inp.load)) { this.act = null; return inp; }
-    const k = 1 - Math.exp(-dt * 6); if (a.x != null) { this.pos.x += (a.x - this.pos.x) * k; this.pos.z += (a.z - this.pos.z) * k; } if (a.h != null) this.heading = wrapPi(this.heading + wrapPi(a.h - this.heading) * k); return emptyInput();
+    const a = this.act, t = this.t - a.t0, stir = inp.edge || inp.turn || inp.load; if (!stir) a.clear = true; const fresh = stir && a.clear && this.t - a.was > .10; if (fresh) { this.act = null; return inp; }   // a key pressed afresh always lets go at once. One that was still down does not count
+    const stay = a.kind === 'hello' && !a.clear;   // W still down from walking up to somebody does not end the greeting you asked for
+    if (a.walk) this.toMark(a, dt); if (!a.on) { if (stir && !stay && this.t - a.was > .6 || this.t - a.was > 4) { this.act = null; return inp; } return emptyInput(); }
+    if (a.what && !a.done && t >= a.at) { a.done = true; if (a.what === 'gear') this.toggleGear(); }
+    if (!a.loop && t > a.dur || t > (a.hold ?? a.free ?? a.dur * .7) && stir && !stay) { this.act = null; return inp; }
+    if (!a.walk) { const k = 1 - Math.exp(-dt * 6); if (a.x != null) { this.pos.x += (a.x - this.pos.x) * k; this.pos.z += (a.z - this.pos.z) * k; } if (a.h != null) this.heading = wrapPi(this.heading + wrapPi(a.h - this.heading) * k); } return emptyInput();
+  }
+  // about to run into somebody: both heels in, whatever the keys say
+  brace(secs = .62) { if (!this.knock) this.knock = { t: this.t, v: this.walkV, end: this.t + secs }; }
+  // the last steps to a mark: speed up, slow down in time, turn on the way. The feet follow by themselves (render/motion.js)
+  toMark(a, dt) {
+    if (a.script) {   // from here the choreography says where you stand, step for step (render/greet.js)
+      const X = a.x - this.pos.x, Z = a.z - this.pos.z, k = 1 - Math.exp(-dt * 38), V = a.v; V.x = clamp(X * k / dt, -5, 5); V.z = clamp(Z * k / dt, -5, 5); this.pos.x += V.x * dt; this.pos.z += V.z * dt; this.walkD += Math.hypot(V.x, V.z) * dt; const off = wrapPi(a.h - this.heading); this.heading = wrapPi(this.heading + clamp(off * 7, -2.6, 2.6) * dt); this.course = this.heading; this.walkV = 0; this.vel.x = V.x; this.vel.z = V.z; return;
+    }
+    const dx = a.x - this.pos.x, dz = a.z - this.pos.z, d = Math.hypot(dx, dz), w = Math.min(a.pace || 1.0, Math.sqrt(2 * 1.9 * d)), V = a.v, k = Math.max(3.6, 3 * Math.hypot(V.x, V.z)) * dt, gx = d > .004 ? dx / d * w : 0, gz = d > .004 ? dz / d * w : 0, ex = gx - V.x, ez = gz - V.z, e = Math.hypot(ex, ez), q = e > k ? k / e : 1; V.x += ex * q; V.z += ez * q; this.pos.x += V.x * dt; this.pos.z += V.z * dt; this.walkD += Math.hypot(V.x, V.z) * dt;
+    const far = d > 1.1, h = far ? Math.atan2(dz, dx) : a.h ?? this.heading, off = wrapPi(h - this.heading); this.spinV = approach(this.spinV || 0, clamp(off * 6, -3.4, 3.4), 9, dt); this.heading = wrapPi(this.heading + this.spinV * dt); this.walkV = 0; this.vel.x = V.x; this.vel.z = V.z; this.course = this.heading; if (!a.on && d < .05 && Math.abs(off) < .16) { a.on = true; a.t0 = this.t; }
   }
   onFoot(inp, dt) {
     if (this.act) inp = this.acting(inp, dt); if (this.mode !== 'walk') return;
-    const wade = smooth(.1, .8, this.depth), go = inp.edge < -.2; this.runT = go ? (this.runT || 0) + dt : 0; const top = lerp(2.4, 5.6, smooth(.4, 1.5, this.runT)) * (1 - .55 * wade), w = go ? top : inp.edge > .2 ? -1.3 : 0;
+    const wade = smooth(.1, .8, this.depth), go = inp.edge < -.2; this.runT = go ? (this.runT || 0) + dt : 0; const top = lerp(2.4, 5.6, smooth(.4, 1.5, this.runT)) * (1 - .55 * wade), aim = this.round && this.t - this.round.t < .06 && go && !inp.turn ? wrapPi(this.round.h - this.heading) : 0; if (this.knock && (this.t > this.knock.end || this.t < this.knock.t)) this.knock = null; if (this.knock) this.runT = 0; const w = this.knock ? 0 : go ? Math.min(top, Math.abs(aim) > .35 && !this.round?.go ? .9 : 9) : inp.edge > .2 ? -1.3 : 0;
     if (inp.load && !this.held && this.modeT > .25 && this.depth < .6) { this.held = true; return this.startLeap(3.9 + .16 * Math.abs(this.walkV), inp); } this.held = !!inp.load && (this.held || this.modeT > .25);   // a press just before or after landing is remembered
-    this.walkV += clamp(w - this.walkV, -(Math.abs(w) < .1 ? 8.5 : 6) * dt, 5.2 * dt); this.carve = approach(this.carve, inp.turn * 2.3, 10, dt); this.heading = wrapPi(this.heading + this.carve * dt); this.course = this.heading;
+    this.walkV += clamp(w - this.walkV, -(this.knock ? 10.5 : Math.abs(w) < .1 ? 8.5 : 6) * dt, 5.2 * dt); this.carve = approach(this.carve, aim ? clamp(aim * 7, -3.6, 3.6) : inp.turn * 2.3, 10, dt); this.heading = wrapPi(this.heading + this.carve * dt); this.course = this.heading;
     const f = this.fwd; this.vel.x = f.x * this.walkV; this.vel.z = f.z * this.walkV;
     let x = this.pos.x + this.vel.x * dt, z = this.pos.z + this.vel.z * dt; x = Math.min(x, shoreLine(z) + WALK); { const q = walls(x, z, !!this.gear); if (q) { const k = Math.hypot(q.x - this.pos.x, q.z - this.pos.z) / Math.max(1e-6, Math.abs(this.walkV) * dt); x = q.x; z = q.z; if (k < .5) this.walkV *= Math.exp(-dt * 14 * (1 - k)); } }
     const on = (a, b) => { const dk = deck(a, b); return dk > -9 && this.pos.y - STAND > dk - .55 ? dk : ground(a, b); }, gy = on(x, z); if (this.pos.y - STAND - gy > .45) return this.startLeap(0, inp); if (!this.onDeck && this.walkV > 3.6 && this.modeT > .3 && this.gyWas != null && (this.gyWas - gy) / dt > 3.1 && this.gyWas - gy < .06) { this.gyWas = null; return this.startLeap(.6, inp); } this.gyWas = gy; const gx = this.onDeck ? 0 : (ground(x + .5, z) - ground(x - .5, z)), gz = this.onDeck ? 0 : ground(x, z + .5) - ground(x, z - .5), gl = Math.hypot(gx, 1, gz); this.gn = V(-gx / gl, 1 / gl, -gz / gl); const y = approach(this.pos.y, gy + STAND, 16, dt); this.vel.y = clamp((y - this.pos.y) / dt, -4, 4); this.pos = V(x, y, z); this.walkD += this.walkV * dt; this.clear = this.height = 0; this.load = 0;
@@ -331,7 +345,7 @@ export class Sim {
   }
   toggleGear() {
     if (this.mode !== 'walk') return null; if (this.gear) { if (Math.hypot(this.gear.x - this.pos.x, this.gear.z - this.pos.z) > 3.4) return 'far'; this.gear = null; this.kite.reset(this.pos, 0, this.kite.L); this.park = 0; this.sheet = .1; this.emit('gear', { down: false }); return 'up'; }
-    if (this.onDeck || this.depth > -.12) return 'sand'; const f = this.fwd, x = this.pos.x + f.x * .35 - f.z * -.75, z = this.pos.z + f.z * .35 - f.x * .75, s = shopAt(z); let kz = this.pos.z + (f.z >= 0 ? -1 : 1) * 1.5; const kx = this.pos.x + 7.5; if (inShop(kx, kz, 3.6)) kz = s.z + SHOP.wide + 4.4; this.gear = { x, z, y: ground(x, z), h: this.heading + .4, kx, kz, ky: ground(kx, kz) }; this.emit('gear', { down: true }); return 'down';
+    if (this.onDeck || this.depth > -.12) return 'sand'; const f = this.fwd, q = this.act?.spot, x = q ? q.x : this.pos.x + f.x * .35 - f.z * -.75, z = q ? q.z : this.pos.z + f.z * .35 - f.x * .75, s = shopAt(z); let kz = this.pos.z + (f.z >= 0 ? -1 : 1) * 1.5; const kx = this.pos.x + 7.5; if (inShop(kx, kz, 3.6)) kz = s.z + SHOP.wide + 4.4; this.gear = { x, z, y: ground(x, z), h: q ? q.h : this.heading + .4, kx, kz, ky: ground(kx, kz) }; this.emit('gear', { down: true }); return 'down';
   }
   tickFree(dt, inp) {
     this.t += dt; this.modeT += dt; const k = this.kite, m = this.mode; k.tension = 0; k.vel = V(); k.down = false; k.yawRate = 0; k.n = V(.2, .98, 0); k.pos = mad(this.pos, k.n, k.L); this.steer = this.load = this.stumbleT = 0; this.sheet = 0; this.up = V(0, 1, 0); this.absorb = 0; this.g = 1; this.edge = .3;
@@ -348,9 +362,13 @@ export class Sim {
     if (rocks) { if (dk < 1.3 && this.modeT > .8) { this.pos = V(x, dk + STAND, z); this.mode = 'walk'; this.modeT = 0; } } else { this.pos.x = x; this.pos.z = z; } if (this.depth < .7 && this.modeT > .3) { this.mode = 'walk'; this.modeT = 0; }
   }
   // the ladder at the end of the jetty
-  get ladder() { const c = pierAt(this.pos.z), x = shoreLine(c) - 29, z = c - PIER.half - .42; return this.mode === 'swim' && this.gear && Math.hypot(x - this.pos.x, z - this.pos.z) < 3.2 ? { x, z, c } : null; }
-  startClimb() { const l = this.ladder; if (!l) return false; this.mode = 'climb'; this.modeT = 0; this.at = l; this.walkV = 0; return true; }
-  climbing(dt) { const l = this.at, top = PIER.high + STAND; this.heading = wrapPi(this.heading + wrapPi(Math.PI / 2 - this.heading) * (1 - Math.exp(-dt * 6))); this.pos.x = approach(this.pos.x, l.x, 7, dt); this.pos.z = approach(this.pos.z, l.z, 7, dt); const v = this.modeT < .3 ? 0 : .95; this.pos.y += v * dt; this.vel = V(0, v, 0); this.walkV = 0; if (this.pos.y > top + .05) { this.pos = V(l.x, top, l.c - PIER.half + .45); this.mode = 'walk'; this.modeT = 0; this.emit('climbed'); } }
+  get ladder() { const c = pierAt(this.pos.z), x = shoreLine(c) - 29, z = c - PIER.half - .60; return this.mode === 'swim' && this.gear && Math.hypot(x - this.pos.x, z - this.pos.z) < 3.2 ? { x, z, c } : null; }
+  startClimb() { const l = this.ladder; if (!l) return false; this.mode = 'climb'; this.modeT = 0; this.at = l; this.overT = 0; this.walkV = 0; return true; }
+// up hand over hand with a pull and a rest in every step, and at the top one leg after the other onto the deck
+  climbing(dt) {
+    const l = this.at, top = PIER.high + STAND, edge = PIER.high + .10; this.heading = wrapPi(this.heading + wrapPi(Math.PI / 2 - this.heading) * (1 - Math.exp(-dt * 6))); this.walkV = 0; if (this.overT) { const u = this.overT = Math.min(1, this.overT + dt / 1.5); this.pos = V(l.x, lerp(edge, top, smooth(.02, .78, u)), lerp(l.z, l.c - PIER.half + .45, smooth(.12, .98, u))); this.vel = V(); if (u >= 1) { this.mode = 'walk'; this.modeT = 0; this.overT = 0; this.emit('climbed'); } return; }
+    this.pos.x = approach(this.pos.x, l.x, 7, dt); this.pos.z = approach(this.pos.z, l.z, 7, dt); const v = this.modeT < .35 ? 0 : .80 + .42 * Math.sin(this.pos.y / .33 * TAU); this.pos.y += v * dt; this.vel = V(0, v, 0); if (this.pos.y > edge) this.overT = 1e-6;
+  }
   stepOff() {
     if (this.board) { this.board = null; this.emit('boardback', { beach: true }); } this.unhooked = false;
     this.walkV = Math.min(5, this.speed * .5); this.mode = 'walk'; this.modeT = 0; this.roll = this.yaw = this.rollV = this.yawV = 0; this.load = this.boardOff = 0; this.grab = null; this.edge = .3; this.stumbleT = 0; this.emit('beach');

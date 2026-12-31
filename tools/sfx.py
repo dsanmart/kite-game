@@ -42,7 +42,7 @@ for i,f in enumerate(('3-164593-A-15','3-164592-A-15','3-164594-A-15','3-164595-
 x=filt(raw('5-241846-A-15'),60); t=onsets(x,1)[0]; add('splash4',norm(cut(x,max(0,t-.02),min(len(x)/SR,t+1.0),.004,.4)))
 def steps(name,f,n,ln,lo,hi=None,gap=.28):
     x=filt(raw(f),lo,hi); T=[t for t in onsets(x,n+2,gap) if .03<t<len(x)/SR-ln][:n]; [add(f'{name}{i}',norm(cut(x,t-.025,t-.025+ln,.006,.08),None,.7)) for i,t in enumerate(T)]; return len(T)
-print('sand',steps('sand','5-263501-A-25',5,.30,120,7000),'wood',steps('wood','4-198962-B-25',5,.26,50),'wet',steps('wet','1-51147-A-25',4,.24,150),'high five',steps('five','2-76408-A-22',3,.22,150))
+print('sand',steps('sand','5-263501-A-25',5,.30,120,7000),'wood',steps('wood','4-198962-B-25',5,.26,50),'wet',steps('wet','1-51147-A-25',4,.24,150))
 for i,(f,a,b) in enumerate((('1-72695-A-26',0,2.2),('3-118487-A-26',0,2.4))): x=filt(raw(f),120); e=np.nonzero(np.abs(x)>.04*np.abs(x).max())[0]; s=e[0]/SR; add(f'laughF{i}',norm(cut(x,s,min(s+2.0,e[-1]/SR+.1),.01,.25),.10))
 for i,f in enumerate(('5-263775-B-26','5-263775-A-26')): x=filt(raw(f),90); e=np.nonzero(np.abs(x)>.06*np.abs(x).max())[0]; s=e[0]/SR; add(f'laughM{i}',norm(cut(x,s,min(s+2.0,e[-1]/SR+.1),.01,.25),.10))
 x=filt(raw('1-30709-A-23'),90); T=onsets(x,2,.6); [add(f'breath{i}',norm(cut(x,max(0,t-.25),min(len(x)/SR,t+.55),.05,.2),.07)) for i,t in enumerate(T)]

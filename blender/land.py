@@ -1,6 +1,6 @@
 """The hills behind the beach: rain falls on rough ground and carves valleys, then real ground photos are laid on by slope, wetness and height.
    python land.py <dir with Poly Haven photos> <assets dir> [dakhla|capetown|lemorne|hoodriver]     (numpy, scipy and Pillow; no Blender needed)
-   Writes hills.webp (height, 12 bits in red and green), hills_normal.jpg (slope and shade) and hills_color.jpg. One tile is 2048 m of coast and 2600 m inland, and repeats along the coast."""
+   Writes hills.webp (height of 256 x 200 points, 12 bits in red and green), hills_normal.jpg (slope and shade) and hills_color.jpg. One tile is 2048 m of coast and 2600 m inland, and repeats along the coast."""
 import sys, numpy as np
 from PIL import Image
 from scipy.ndimage import gaussian_filter, zoom
@@ -38,7 +38,8 @@ for n in range(SHOWERS):
 H = np.maximum(H, 0); gz, gd = (np.roll(H, -1, 1) - np.roll(H, 1, 1)) / (2 * dz), np.gradient(H, dd, axis=0); slope = np.hypot(gz, gd)
 hollow = wrap(H, 7) - H; hollow2 = wrap(H, 2.2) - H; ao = np.clip(1 - hollow * .030 - hollow2 * .10, .45, 1.25)
 print('height', H.max().round(), 'slope 90%', np.percentile(slope, 90).round(2), flush=True)
-small = lambda a, h, w: zoom(np.concatenate([a, a[:, :6]], 1), (h / ND, w / NZ), order=1)[:h, :w]; q = np.clip(small(H, 400, 512) / HIGH, 0, 1) * 4095; q = (np.round(q).astype(np.uint16)) << 4; Image.fromarray(np.stack([(q >> 8).astype(np.uint8), (q & 255).astype(np.uint8), np.zeros_like(q, np.uint8)], 2)).save(OUT + NAME + '.webp', lossless=True, method=6)
+small = lambda a, h, w: zoom(np.concatenate([a, a[:, :6]], 1), (h / ND, w / NZ), order=1)[:h, :w]; q = np.clip(small(H, 400, 512)[::2, ::2] / HIGH, 0, 1) * 4095;       # one point in four, the game puts a curve through them
+q = (np.round(q).astype(np.uint16)) << 4; Image.fromarray(np.stack([(q >> 8).astype(np.uint8), (q & 255).astype(np.uint8), np.zeros_like(q, np.uint8)], 2)).save(OUT + NAME + '.webp', lossless=True, method=6)
 nz_ = np.stack([-gd, -gz], 2) / np.sqrt(1 + slope ** 2)[..., None]; Image.fromarray((np.clip(np.stack([nz_[..., 0] * .5 + .5, nz_[..., 1] * .5 + .5, ao * .8], 2), 0, 1) * 255).astype(np.uint8)).save(OUT + NAME + '_normal.jpg', quality=90)
 # ---- colour, about a metre a pixel
 CZ, CD = 2048, 1300; up = lambda a: zoom(np.concatenate([a, a[:, :8]], 1), (CD / ND, CZ / NZ), order=1)[:CD, :CZ]; Hc, sl, hl, h2, aoc = up(H), up(slope), up(hollow), up(hollow2), up(ao)
@@ -56,10 +57,9 @@ seed = np.random.default_rng(3); bush = np.zeros((CD, CZ), np.float32); p = np.c
 for y, x, r in zip(by[keep], bx[keep], seed.uniform(.7, 2.3 if BUSH < 2 else 3.4, keep.sum())): R = int(np.ceil(r)); yy, xx = np.mgrid[-R:R + 1, -R:R + 1]; m = np.clip(r + .4 - np.hypot(yy * LD / CD / (LZ / CZ) , xx), 0, 1); np.maximum.at(bush, (np.clip(y + yy, 0, CD - 1), (x + xx) % CZ), m)
 lit = np.roll(bush, (1, 1), (0, 1)) - np.roll(bush, (-1, -1), (0, 1)); C = lay(C, np.stack([.105 + .05 * n2 + .05 * lit, .125 + .05 * n2 + .05 * lit, .055 + .02 * n2 + .02 * lit], 2), bush * .92); C *= (1 - .35 * np.roll(bush, (2, -2), (0, 1)) * (1 - bush))[..., None]
 C *= np.clip(aoc, .5, 1.15)[..., None]; Image.fromarray((np.clip(C, 0, 1) * 255).astype(np.uint8)).save(OUT + NAME + '_color.jpg', quality=88); print('done')
-if SPOT:
-    im = Image.fromarray((np.clip(C, 0, 1) * 255).astype(np.uint8)); im.resize((512, 325), Image.LANCZOS).save(OUT + NAME + '_low.jpg', quality=88); sys.exit()
+if SPOT: sys.exit()
 # ---- close-up detail: grey pictures, average .5, without the big light and dark areas that would show the repeat
-im = Image.fromarray((np.clip(C, 0, 1) * 255).astype(np.uint8)); im.resize((512, 325), Image.LANCZOS).save(OUT + NAME + '_low.jpg', quality=88)
+
 def detail(n, out, size, box=None, soft=.10, gain=1.):
     p = Image.open(PH + n + '_diff.jpg').convert('L'); p = p.crop([int(b * p.width) for b in box]) if box else p; a = np.asarray(p.resize((size, size), Image.LANCZOS), float) / 255
     a = a / gaussian_filter(a, size * soft, mode='wrap')

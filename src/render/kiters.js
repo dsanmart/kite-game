@@ -1,7 +1,9 @@
 // The other kiters. Far away they are still pictures (Others in shore.js). The nearest few are real people from the beach,
 // moved by the same animation as you: they edge, trail a hand, jump, grab, roll, cheer, and now and then get it wrong.
 import * as THREE from '../../vendor/three.module.js';
-import { Person } from './life.js';
+import { clone } from '../../vendor/SkeletonUtils.js';
+import { Person, lighter } from './life.js';
+import { RiderModel } from './riderModel.js';
 const V3 = THREE.Vector3, TAU = Math.PI * 2, clamp = (x, a, b) => Math.min(b, Math.max(a, x)), sm = (a, b, x) => { x = clamp((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); }, rnd = s => { const x = Math.sin(s * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
 // who is out there. m: which body (0 ana, 1 leo). kite: colour of the canopy
 export const CREW = [
@@ -15,11 +17,20 @@ export const CREW = [
   { m: 0, skin: '#c79a7c', top: '#7a5cff', low: '#17202a', hair: '#120c08', kit: '#f3ead9', lid: 1, kite: '#ff8a2b', board: '#ffd2a6' }];
 export class Kiter extends Person {
   constructor(g, gear, tex) {
-    super(g); this.riding = true; for (const m of this.meshes) if (m.name === 'kit') m.visible = true;
+    super(g); this.riding = true; this.extra = ['harn'];
     this.board = new THREE.Mesh(gear.board, new THREE.MeshPhysicalMaterial({ map: tex.board_color, roughness: .42, clearcoat: .8, clearcoatRoughness: .15 })); this.bar = new THREE.Mesh(gear.bar, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .7 })); for (const o of [this.board, this.bar]) { o.frustumCulled = false; this.group.add(o); }
     this.hook = new V3(); this.barC = new V3(); this.barX = new V3(1, 0, 0); this.chest = new V3(); this.headP = new V3(); this.reset();
   }
-  dressAs(c, i) { this.wear({ ...c, cap: c.kit, key: 'k' + i, seed: i }); this.pal.value[7].set(c.kit); this.board.material.color.set(c.board); const lid = c.lid; for (const m of this.meshes) { if (m.name === 'lid') m.visible = !!lid; if (m.name === 'locks') { m.userData.never = !!lid && c.m === 1; } } this.hairOn = null; this.reset(); this.last = null; this.way = null; this.moves?.reset(); }
+  dressAs(c, i) { this.extra = c.lid ? ['harn', 'lid'] : ['harn']; this.wear({ ...c, key: 'k' + i, seed: i }); this.pal.value[7].set(c.kit); this.kit.value.set(c.kit); this.board.material.color.set(c.board); this.reset(); this.last = null; this.way = null; this.moves?.reset(); }
+}
+// one of the others up close: your own body, vest and shorts, in their colours, so nothing changes when they come near. Half of them are women
+export class Crewmate extends RiderModel {
+  constructor(rider, gear, tex, woman) {
+    const own = { value: new THREE.Color() }; super({ scene: clone(rider.scene), userData: rider.userData }, gear, tex, { own, woman }); this.own = own.value; this.woman = woman; for (const m of this.meshes) if (m.name === 'body') { const g = m.geometry, f = new THREE.BufferGeometry(); for (const n in g.attributes) f.setAttribute(n, g.attributes[n]); f.setIndex(g.index); f.boundingSphere = g.boundingSphere; m.geometry = f; m.userData = {}; }
+    this.dress('body', 'gear', tex); this.head('helmet'); for (const m of this.meshes) { m.castShadow = false; if (/^hair|^eyes|^shades|^fuzz/.test(m.name)) m.visible = false; } this.board.castShadow = false; for (const n in this.mat) if (!/^eyes/.test(n) && this.mat[n].clearcoat) this.mat[n].clearcoat = 0;      // the film of water is only worth its price on you
+  }
+  dressAs(c) { this.own.set(c.kite); this.mat.body.color.set(c.skin); this.board.material.color.set(c.board); this.reset(); this.last = null; this.way = null; this.moves?.reset(); }
+  detail(_, full) { if (this.full === full) return; this.full = full; for (const m of this.meshes) if (m.visible) { m.userData.near ||= m.geometry; m.geometry = full ? m.userData.near : lighter(m.userData.near); } }
 }
 // what one of them is doing right now, in the same words the game uses for you
 export function act(k, i, t, dt, sea) {

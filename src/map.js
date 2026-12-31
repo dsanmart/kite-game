@@ -8,7 +8,7 @@ const FONT = '"Avenir Next Condensed","Roboto Condensed","Barlow Condensed","Ari
 export function drawMap(c, w, h, o) {
   const { cx, cz, mpp, cy = .5, track, start, buoy, me, gear, others = [], ghost, marks = [], pick = -1, big } = o, X = z => w / 2 - (z - cz) / mpp, Y = x => h * cy + (x - cx) / mpp, clampE = (x, y, m) => [Math.min(w - m, Math.max(m, x)), Math.min(h - m, Math.max(m, y))];
   c.clearRect(0, 0, w, h); c.fillStyle = C.sea; c.fillRect(0, 0, w, h);
-  const band = (off, col) => { c.fillStyle = col; c.beginPath(); c.moveTo(0, h + 2); for (let x = 0; x <= w; x += 4) c.lineTo(x, Math.min(h + 2, Y(shoreLine(cz - (x - w / 2) * mpp) + off))); c.lineTo(w, h + 2); c.fill(); }; band(-60, C.shoal); band(0, C.sand);
+  const band = (off, col) => { c.fillStyle = col; c.beginPath(); c.moveTo(0, h + 2); for (let x = 0; x <= w + 7; x += 8) c.lineTo(x, Math.min(h + 2, Y(shoreLine(cz - (x - w / 2) * mpp) + off))); c.lineTo(w, h + 2); c.fill(); }; band(-60, C.shoal); band(0, C.sand);
   for (const k of [-1, 0, 1]) { const z = pierAt(cz) + k * PIER.every, s = shoreLine(z); c.strokeStyle = '#7a5f45'; c.lineWidth = Math.max(2.5, 3.2 / mpp); c.beginPath(); c.moveTo(X(z), Y(s + PIER.land)); c.lineTo(X(z), Y(s + PIER.sea)); c.stroke(); }   // jetties
   // things to jump over: the sandbar with its flat water, the buoys and the boat
   for (const k of [-1, 0, 1]) { const p = pierAt(cz) + k * PIER.every, at = (o, d) => [X(p + o), Y(shoreLine(p + o) - d)], s = 1 / mpp;
@@ -37,8 +37,8 @@ export class MiniMap {
   text(id, s) { const e = $(id); if (e.textContent !== s) e.textContent = s; }
   frame(S, o, dt) {
     if (S.t - this.tt > .4 || S.t < this.tt) { this.tt = S.t; const p = { x: S.pos.x, z: S.pos.z }, l = this.track.at(-1); if (l && Math.hypot(l.x - p.x, l.z - p.z) > 60) p.cut = 1; this.track.push(p); if (this.track.length > 1500) this.track.shift(); }
-    $('windg').setAttribute('transform', `rotate(${(-o.az * 57.2958).toFixed(1)})`); this.text('windv', Math.round(o.wind) + ' kn');
-    this.dt += dt; if (this.dt < .07) return; this.dt = 0;
+    { const a = Math.round(-o.az * 57.2958); if (a !== this.wa) { this.wa = a; $('windg').setAttribute('transform', `rotate(${a})`); } } this.text('windv', Math.round(o.wind) + ' kn');
+    this.dt += dt; if (this.dt < .10) return; this.dt = 0;
     const up = this.start.x - S.pos.x, sp = Math.hypot(S.vel.x, S.vel.z), d = shoreLine(S.pos.z) - S.pos.x, a = Math.round(Math.atan2(-S.vel.x, Math.abs(S.vel.z)) * 57.2958);
     this.up = up; this.angle = a; this.beach = d; $('mapup').classList.toggle('low', up < -5);
     this.text('mapup', `${metres(Math.abs(up))} ${up > -3 ? 'upwind' : 'downwind'}`);

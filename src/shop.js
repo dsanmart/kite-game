@@ -3,17 +3,18 @@ import * as THREE from '../vendor/three.module.js';
 import { PARTS, BARS, BRANDS, SETS, KITES, BOARDS, HARNESSES, ARTS, look, tidy } from './gear.js';
 import { SHOTS } from './render/shop.js';
 import { inShop, shopAt, SHOP, SPOT, spotId } from './sim/spot.js';
-import { keeperOf } from './lines.js';
+import { keeperOf, RIDER } from './lines.js';
 const $ = id => document.getElementById(id), el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; }, pick = a => a[Math.floor(Math.random() * a.length)];
 // what is behind each bar: better and worse, in words
 const WORDS = { kite: [['jumps higher', 'jumps lower'], ['turns faster', 'turns slower'], ['forgives more', 'forgives less'], ['needs less wind', 'needs more wind'], ['is better unhooked', 'is worse unhooked']], board: [['pops harder', 'pops less'], ['climbs upwind better', 'loses more ground'], ['turns quicker', 'turns slower'], ['takes harder landings', 'needs softer landings'], ['stays on better', 'comes off sooner']], harness: [['takes harder landings', 'needs softer landings'], ['holds your edge better', 'gives a little on the edge'], ['spins quicker', 'spins slower'], ['hooks in faster', 'hooks in slower']] };
-const K = () => keeperOf(spotId);
+const K = () => keeperOf(spotId), R = RIDER.shop;
 export class Shop {
   // o: gear() what you ride, take(gear), wind(), world(), say(name), leave(fromMenu), ride(), hide(), setHide(b), sound
   constructor(o) {
     this.o = o; this.on = false; this.area = 'talk'; this.sel = {}; this.mouse = null; const sec = $('shop');
     sec.addEventListener('pointermove', e => { this.mouse = e.target === sec ? [e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2] : null; }); sec.addEventListener('click', e => { if (e.target === sec && this.hover) { const h = this.hover; if (this.area === h.part && this.id === h.id) this.take(); else this.browse(h.part, h.id); } });
     addEventListener('keydown', e => { if (!this.on || e.metaKey || e.ctrlKey || e.altKey || /^(text|color)$/.test(e.target.type || '')) return; const c = e.code, n = /^(Digit|Numpad)[1-9]$/.test(c) ? +c.at(-1) : 0, b = e.target.tagName === 'BUTTON';
+      if (this.next && (n || /^(KeyE|Enter|Space)$/.test(c)) && !e.repeat) { e.preventDefault(); return void this.go(); }
       if (n) { const x = $('shPick').children[n - 1]; if (x) x.click(); } else if (/^(KeyA|ArrowLeft)$/.test(c)) this.step(-1); else if (/^(KeyD|ArrowRight)$/.test(c)) this.step(1); else if ((c === 'KeyE' || c === 'Enter' || c === 'Space') && !(b && c !== 'KeyE') && !e.repeat && performance.now() > this.quiet) { e.preventDefault(); if (!PARTS[this.area]) $('shPick').children[0]?.click(); else this.take(); } else if (c === 'KeyQ') this.back(); });
     for (const b of document.querySelectorAll('#shTabs button')) b.onclick = () => b.dataset.a === 'talk' ? this.talk() : this.browse(b.dataset.a); $('shPrev').onclick = () => this.step(-1); $('shNext').onclick = () => this.step(1); $('shTake').onclick = () => this.take(); $('shOut').onclick = () => this.leave(); $('shOwn').onclick = () => this.own(true); $('shOwnOk').onclick = () => { this.own(false); this.say(K().owned); }; $('shOwnNo').onclick = () => { this.mine = null; this.fill(); this.paint(true); };
     $('shArt').replaceChildren(...ARTS.map((a, i) => { const l = el('label'), r = el('input'); r.type = 'radio'; r.name = 'art'; r.value = a; l.append(r, el('span', '', ['Panels', 'Rays', 'Scribble', 'Fade', 'Mist'][i])); r.onchange = () => this.paint(); return l; })); for (const i of [0, 1, 2]) $('shC' + i).oninput = () => this.paint(); $('shText').oninput = () => this.paint(); $('shHide').onchange = e => { this.o.setHide(e.target.checked); this.paint(); };
@@ -24,23 +25,26 @@ export class Shop {
     if (p.w < -W0 && f[1] < .25) return 'kite'; if (p.w > W0 + .4 && f[1] > -.25 && p.u < 1.2) return 'board'; if (p.u > 1.3 && p.w < -.6) return 'harness'; if (p.u > -.6 && p.w > -.6) return 'talk'; return null;
   }
   open(area, menu) { this.on = true; this.menu = !!menu; this.quiet = performance.now() + 350; this.editing = false; this.mine = this.o.gear().look; if (area && area !== 'talk') { this.browse(area); this.say(pick(K().look)); } else this.talk(K().hello); }
-  say(t) { t = Array.isArray(t) ? pick(t) : t; $('shLine').textContent = t; this.spoke = t; this.o.say?.(t); }
-  mode(area) { this.area = area; this.o.stand?.(area === 'board' ? [-.5, -1.3] : area === 'harness' ? [.2, -.35] : area === 'kite' ? [.4, .6] : [.55, 1.05]); $('shop').dataset.a = area; for (const b of document.querySelectorAll('#shTabs button')) b.setAttribute('aria-pressed', b.dataset.a === area || (b.dataset.a === 'talk' && area === 'set')); if (area !== 'kite') this.own(false); }
+  // your own answer first, with your face in the picture. Then what comes of it. A key in between hurries it on
+  answer(t, then, own = true) { t = Array.isArray(t) ? pick(t) : t; this.choices([]); $('shWho').textContent = 'You'; $('shLine').textContent = t; const secs = this.o.me?.(t, own) || .8 + t.length * .06; this.next = { t: secs + .22, f: then, own }; }
+  go() { const n = this.next; if (!n) return false; this.next = null; n.f(); return true; }
+  say(t) { this.next = null; $('shWho').textContent = SPOT.keeper; t = Array.isArray(t) ? pick(t) : t; $('shLine').textContent = t; this.spoke = t; this.until = performance.now() + 700 + t.length * 62; this.o.say?.(t); }
+  mode(area) { this.area = area; this.o.stand?.(area === 'board' ? [-.5, -1.3] : area === 'harness' ? [.2, -.35] : area === 'kite' ? [.4, .6] : area === 'set' ? [.55, 1.0] : [.55, 1.05]); if (area === 'talk') $('shCard').hidden = true; $('shop').dataset.a = area; for (const b of document.querySelectorAll('#shTabs button')) b.setAttribute('aria-pressed', b.dataset.a === area || (b.dataset.a === 'talk' && area === 'set')); if (area !== 'kite') this.own(false); }
   choices(list) { $('shPick').replaceChildren(...list.map(([t, f], i) => { const b = el('button', '', t); b.prepend(el('kbd', '', i + 1)); b.onclick = f; return b; })); }
   talk(line = K().more) {
-    this.mode('talk'); this.id = null; this.set = null; this.say(line); this.choices([['I’m still learning', () => this.pitch(0)], ['I want to go high', () => this.pitch(1)], ['I want to throw tricks unhooked', () => this.pitch(2)], ['I’ll look around', () => { this.browse('kite', this.o.gear().kite); this.say(K().where); }], [this.menu ? 'That’s all, back to the menu' : 'That’s all, thanks', () => this.leave()]]);
+    this.mode('talk'); this.id = null; this.set = null; this.say(line); this.choices([['I’m still learning', () => this.answer(R.easy, () => this.pitch(0))], ['I want to go high', () => this.answer(R.air, () => this.pitch(1))], ['I want to throw tricks unhooked', () => this.answer(R.free, () => this.pitch(2))], ['I’ll look around', () => this.answer(R.look, () => { this.browse('kite', this.o.gear().kite); this.say(K().where); })], this.menu ? ['That’s all, back to the menu', () => this.leave()] : ['That’s all, thanks', () => this.answer(R.bye, () => { this.say(K().bye); this.choices([]); this.next = { t: 1.0 + this.spoke.length * .055, f: () => this.leave(true) }; })]]);
   }
   // three things that go together, pulled out for you
   pitch(i) {
-    const s = SETS[i]; this.mode('set'); this.set = s; this.id = null; this.say(K().pitch[s.id]); this.choices([['I’ll take all three', () => { this.o.take(tidy({ ...this.o.gear(), kite: s.kite, board: s.board, harness: s.harness, look: this.o.gear().look })); this.done(); this.talk(K().taken); }], ['Show me the kite', () => this.browse('kite', s.kite)], ['Something else', () => this.talk()]]); this.card();
+    const s = SETS[i]; this.setT = 0; this.mode('set'); this.set = s; this.id = null; this.say(K().pitch[s.id]); this.choices([['I’ll take all three', () => { this.o.take(tidy({ ...this.o.gear(), kite: s.kite, board: s.board, harness: s.harness, look: this.o.gear().look })); this.done(); $('shCard').hidden = true; this.answer(R.all, () => this.talk(K().taken)); }], ['Show me the kite', () => this.answer(R.kite, () => this.browse('kite', s.kite))], ['Something else', () => this.answer(R.other, () => this.talk())]]); this.card();
   }
-  browse(part, id) { this.wear = 0; this.mode(part); this.set = null; this.id = id || this.o.gear()[part]; this.choices([]); if (id) this.say(K()[part][id]); this.card(); }
+  browse(part, id) { this.next = null; $('shWho').textContent = SPOT.keeper; this.wear = 0; this.mode(part); this.set = null; this.id = id || this.o.gear()[part]; this.choices([]); if (id) this.say(K()[part][id]); this.card(); }
   step(d) { if (!PARTS[this.area] || this.editing) return; const k = Object.keys(PARTS[this.area]); const a = this.area === 'board' ? -d : d; this.browse(this.area, k[(k.indexOf(this.id) + a + k.length) % k.length]); }
   get has() { return this.o.gear()[this.area] === this.id; }
-  take() { if (!PARTS[this.area] || this.has) return; const g = { ...this.o.gear(), [this.area]: this.id }; if (this.area === 'kite') g.look = null; this.o.take(tidy(g)); this.mine = g.look ?? this.mine; this.done(); this.wear = this.area === 'harness' ? 3 : 0; this.card(); this.say(this.windy() || pick(K().taken)); }
+  take() { if (!PARTS[this.area] || this.has) return; const g = { ...this.o.gear(), [this.area]: this.id }; if (this.area === 'kite') g.look = null; this.o.take(tidy(g)); this.mine = g.look ?? this.mine; this.done(); this.wear = this.area === 'harness' ? 3 : 0; this.card(); const w = this.windy() || pick(K().taken); this.answer(R.one, () => this.say(w), false); }
   done() { this.o.sound.click(); this.o.sound.tone(659, .3, .045); this.o.sound.tone(988, .45, .04, .09); }
   back() { if (this.editing) return this.own(false); if (this.area === 'talk') this.leave(); else this.talk(); }
-  leave() { if (!this.on) return; this.on = false; this.own(false); this.o.world().shop?.preview(null); this.o.leave(this.menu, pick(K().bye)); }
+  leave(said) { if (!this.on) return; this.next = null; this.on = false; this.own(false); this.o.world().shop?.preview(null); this.o.leave(this.menu, said ? null : pick(K().bye)); }
   windy() { if (this.area !== 'kite') return ''; const [a, b] = KITES[this.id].best, w = this.o.wind(); return w < a ? K().less[0] : w > b ? K().much[0] : ''; }
   // ---- the card
   card() {
@@ -56,10 +60,10 @@ export class Shop {
   paint(reset) { const g = this.o.gear(); this.mine = reset ? null : { c: [0, 1, 2].map(i => $('shC' + i).value), art: document.querySelector('[name=art]:checked')?.value || 'panel', text: $('shText').value.slice(0, 14) }; clearTimeout(this.later); this.later = setTimeout(() => this.o.take(tidy({ ...g, look: this.mine })), 220); }
   // ---- every frame: where to look from
   frame(S, dt) {
-    const w = this.o.world(), m = w.shop; if (!m) return { shot: null }; this.wear = Math.max(0, (this.wear || 0) - dt); const A = this.area, it = m.items.find(i => i.part === A && i.id === this.id), l = inShop(S.pos.x, S.pos.z, 9) || { u: 0, w: 0 }, s = this.wear > 0 && A === 'harness' ? { p: [l.u - 1.80, 1.34, l.w - .72], to: [l.u, 1.00, l.w + .30], fov: 40 } : A === 'talk' ? SHOTS.talk : A === 'set' ? SHOTS.room : SHOTS[A](it), at = a => m.group.position.clone().add(new THREE.Vector3(...a)), o = shopAt(S.pos.z); m.group.position.set(o.x, o.y, o.z);
+    const w = this.o.world(), m = w.shop; if (!m) return { shot: null }; this.wear = Math.max(0, (this.wear || 0) - dt); if (this.next && (this.next.t -= dt) <= 0) this.go(); const A = this.area, it = m.items.find(i => i.part === A && i.id === this.id), l = inShop(S.pos.x, S.pos.z, 9) || { u: 0, w: 0 }, s = this.next?.own ? SHOTS.you([l.u, l.w]) : this.wear > 0 && A === 'harness' ? { p: [l.u - 1.80, 1.34, l.w - .72], to: [l.u, 1.00, l.w + .30], fov: 40 } : A === 'talk' ? SHOTS.talk : A === 'set' ? (performance.now() < this.until && !window.__fixed || window.__fixed && (this.setT = (this.setT || 0) + dt) < .7 + (this.spoke?.length || 0) * .062 ? SHOTS.pitch : SHOTS.room) : SHOTS[A](it), at = a => m.group.position.clone().add(new THREE.Vector3(...a)), o = shopAt(S.pos.z); m.group.position.set(o.x, o.y, o.z);
     const lk = it && A === 'kite' ? { ...(this.has ? look({ kite: this.id, look: this.mine }) : look({ kite: this.id, look: null })) } : null; if (lk && this.has && this.o.hide()) lk.text = ''; const now = performance.now(); if (!lk) m.preview(null); else if (m.kiteId !== this.id || now - (this.painted || 0) > 90) { this.painted = now; m.preview(this.id, lk); }
     if (this.mouse && !this.editing) { const r = this.ray ||= new THREE.Raycaster(); if ((this.n = (this.n || 0) + 1) % 3 === 0) { r.setFromCamera(new THREE.Vector2(...this.mouse), w.cam); this.hover = m.pick(r); } } else this.hover = null; $('shop').classList.toggle('hot', !!this.hover);
-    const narrow = innerWidth < 760; return { shot: { p: at(s.p), to: at(s.to), fov: s.fov * (narrow ? 1.3 : 1) }, sel: this.set ? { set: this.set } : it ? { part: A, id: this.id } : null, hover: this.hover };
+    const narrow = innerWidth < 760; const face = !!this.next?.own; if (face !== !!this.faced) { this.faced = face; this.cuts = (this.cuts || 0) + 1; } return { shot: { cut: this.cuts || 0, p: at(s.p), to: at(s.to), fov: s.fov * (narrow ? 1.3 : 1) }, sel: this.set ? { set: this.set } : it ? { part: A, id: this.id } : null, hover: this.hover };
   }
 }
 const W0 = 1.6;

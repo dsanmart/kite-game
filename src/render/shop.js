@@ -32,6 +32,8 @@ async function inflate(s) { const t = atob(s.replace(/\s+/g, '')), b = new Uint8
 function unpack(d) {
   const [n, f] = new Uint32Array(d.buffer.slice(d.byteOffset, d.byteOffset + 8)); let o = 8; const wide = () => { const a = new Int16Array(n); let v = 0; for (let i = 0; i < n; i++) { const z = d[o + i] | d[o + n + i] << 8; v += z >>> 1 ^ -(z & 1); a[i] = v; } o += 2 * n; return a; }, byte = () => { const a = new Uint8Array(n); let v = 0; for (let i = 0; i < n; i++) a[i] = v = v + d[o + i] & 255; o += n; return a; };
   const c = Array.from({ length: 7 }, wide), b = Array.from({ length: 8 }, byte), pos = new Float32Array(n * 3), nor = new Int8Array(n * 4), uv = new Int16Array(n * 2), lm = new Uint16Array(n * 2), tint = new Uint8Array(n * 4); for (let i = 0; i < n; i++) { for (let k = 0; k < 3; k++) { pos[i * 3 + k] = c[k][i] / 2000; nor[i * 4 + k] = b[k][i]; } nor[i * 4 + 3] = b[3][i]; uv[i * 2] = c[3][i]; uv[i * 2 + 1] = c[4][i]; lm[i * 2] = c[5][i]; lm[i * 2 + 1] = c[6][i]; for (let k = 0; k < 4; k++) tint[i * 4 + k] = b[4 + k][i]; }
+  // the flask on the counter stands next to the till, not in front of the shopkeeper: its pink cup and green belly looked like a bare waist and jeans
+  for (let i = 0; i < n; i++) { const q = i * 3; if (Math.abs(pos[q] - 1.82) < .10 && Math.abs(pos[q + 2] - .52) < .12 && pos[q + 1] > 1.01 && pos[q + 1] < 1.5) pos[q + 2] += 1.40; }
   const m = f * 3, ix = new Uint32Array(m); let hi = -1; for (let i = 0; i < m; i++) { const v = hi + 1 - (d[o + i] | d[o + m + i] << 8 | d[o + 2 * m + i] << 16); ix[i] = v; if (v > hi) hi = v; }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('nl', new THREE.BufferAttribute(nor, 4)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setAttribute('lm', new THREE.BufferAttribute(lm, 2, true)); g.setAttribute('tint', new THREE.BufferAttribute(tint, 4, true)); g.setIndex(new THREE.BufferAttribute(ix, 1)); return g;
 }
@@ -58,15 +60,19 @@ const buildingMaterial = (q, u) => new THREE.ShaderMaterial({ glslVersion: THREE
         if (room) { float t = (-${D.toFixed(2)} - vP.x) / min(R.x, -1e-4), y = vP.y + R.y * t, w = vP.z + R.z * t, f = .05 + .10 * t; e = L * .30; if (R.x < 0.) e += skyLod(normalize(vec3(R.x, max(R.y, .02), R.z)), 5.) * .8 * uDay * smoothstep(${SHOP.door.toFixed(2)} + f, ${SHOP.door.toFixed(2)} - f, abs(w)) * smoothstep(2.42 + f, 2.42 - f, y) * smoothstep(-f, f, y); }
         else e = skyLod(normalize(vec3(R.x, abs(R.y), R.z)), 5.5) * min(1., .25 + lum); c += e * F * gloss; }
       o = vec4(applyHaze(c, V, dist, .00011), 1.); }` });
+const paper = () => { const t = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1); t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; return t; };
 export class ShopModel {
-  constructor(assets) {
-    this.A = assets; this.group = new THREE.Group(); this.at = { value: v() }; this.items = []; const mat = (o, t) => indoors(new THREE.MeshStandardMaterial({ roughness: .6, side: THREE.DoubleSide, ...o }), this.at, t); this.u = { uShop: this.at, uShadow: { value: null }, uShadowM: { value: new THREE.Matrix4() }, uFeet: { value: [v(0, -99), v(0, -99)] }, uSunK: { value: 1 }, uLampK: { value: 1 }, uKey: KEY, uT: { value: 0 }, uGust: { value: 1 } };
+  // ready(object): a promise that its shaders are translated
+  constructor(assets, ready = () => Promise.resolve()) {
+    this.A = assets; this.warm = ready; this.group = new THREE.Group(); this.at = { value: v() }; this.items = []; const mat = (o, t) => indoors(new THREE.MeshStandardMaterial({ roughness: .6, side: THREE.DoubleSide, ...o }), this.at, t); this.u = { uShop: this.at, uShadow: { value: null }, uShadowM: { value: new THREE.Matrix4() }, uFeet: { value: [v(0, -99), v(0, -99)] }, uSunK: { value: 1 }, uLampK: { value: 1 }, uKey: KEY, uT: { value: 0 }, uGust: { value: 1 } };
     this.bag = bagShape(); this.bag0 = bagShape(0); this.mat = mat; const put = (part, id, pos, turn, n) => this.items.push({ part, id, home: v(...pos), turn, n: v(...n), out: 0, spin: 0, g: null });
     Object.keys(KITES).forEach((id, i) => put('kite', id, [-1.80 + i * .90, 1.18, -W + .27], 0, [0, 0, 1])); Object.keys(BOARDS).forEach((id, i) => put('board', id, [-2.22 + i * .62, .15 + (BOARDS[id].shape.L || 1.38) / 2, W - .15], 0, [0, 0, -1])); Object.keys(HARNESSES).forEach((id, i) => put('harness', id, [D - .285, 1.02, -2.95 + i * .9], 0, [-1, 0, 0]));
     this.kite = null; this.open = 0; this.group.visible = false;
   }
   // fetched when you come near, or open the shop from the menu
-  load() { return this.loading ||= store().then(q => { const m = this.hut = new THREE.Mesh(q.mesh, buildingMaterial(q, this.u)); m.frustumCulled = false; m.castShadow = true; this.group.add(m); this.ready = true; }).catch(e => { this.loading = null; throw e; }); }
+  load() { return this.loading ||= store().then(q => { const m = this.hut = new THREE.Mesh(q.mesh, buildingMaterial(q, this.u)); m.frustumCulled = false; m.castShadow = true;
+    // the room, one thing for sale and one kite blown up: with these three shaders ready, nothing in here stalls
+    const g = new THREE.Group(), thing = new THREE.Mesh(this.bag, this.mat({ map: paper(), roughness: .6 }, 'm')); thing.receiveShadow = true; g.add(m, thing, new THREE.Mesh(this.bag, this.cloth(paper(), .5, { uOpen: { value: 0 }, uT: { value: 0 } }))); return this.warm(g).then(() => { this.group.add(m); this.ready = true; }); }).catch(e => { this.loading = null; throw e; }); }
   // everything is made one at a time while you walk up, so nothing stalls
   make(it) {
     const B = it.part === 'kite' ? KITES[it.id] : it.part === 'board' ? BOARDS[it.id] : HARNESSES[it.id], b = BRANDS[B.brand], g = it.g = new THREE.Group(); let m;
@@ -75,12 +81,13 @@ export class ShopModel {
     if (it.part === 'harness') { m = new THREE.Mesh(harnessShape(it.id === 'seat'), this.mat({ map: paintHarness(B.c, B.name, b.name, it.id), roughness: it.id === 'hard' ? .38 : .72 }, 'm')); m.rotation.y = Math.PI / 2; }
     m.receiveShadow = true; m.castShadow = true; g.add(m); g.position.copy(it.home); g.userData.it = it; this.group.add(g);
   }
+  cloth(map, r, u) { const m = this.mat({ map, roughness: r, emissive: '#ffffff', emissiveMap: map, emissiveIntensity: .16 }, 'k'), was = m.onBeforeCompile; m.onBeforeCompile = (h, R) => { was(h, R); Object.assign(h.uniforms, u); h.vertexShader = h.vertexShader.replace('#include <common>', '#include <common>\nuniform float uOpen, uT;').replace('#include <begin_vertex>', `vec3 transformed = position; { float a = abs(position.x) / 2.8, o = smoothstep(a * .62, a * .62 + .38, uOpen), air = smoothstep(.45, 1., uOpen);
+        transformed.x *= mix(.05, 1., o); transformed.y = mix(-.75 + position.y * .10 + .05 * sin(position.x * 9.), position.y, o * .6 + .4 * air); transformed.z = mix(.35 + position.z * .22 + .07 * sin(position.x * 13. + position.y * 8.), position.z, o * .5 + .5 * air); transformed.y += sin(uT * 9. + position.x * 4. + position.z * 3.) * .05 * (1. - air) * o + sin(uT * 3.1 + position.x * 3.) * .012; }`); }; return m; }
   // the kite of the bag you are looking at, unrolled and pumped up in front of the shelf
   preview(id, l) {
     const k = id && id + JSON.stringify(l); if (this.kiteKey === k) return; const same = this.kiteId === id; this.kiteKey = k; this.kiteId = id; if (this.kite) { this.kite.map.dispose(); if (!same) { this.group.remove(this.kite.g); this.kite.geos.forEach(g => g.dispose()); this.kite = null; } } if (!id) return;
     const K = KITES[id]; if (this.kite) { const map = paintKite(l, K.shape.struts); this.kite.map = map; for (const m of this.kite.g.children) { m.material.map = map; m.material.emissiveMap = map; } return; } const s = kiteShape(K.shape), map = paintKite(l, s.struts), g = new THREE.Group(); this.open = 0; const u = { uOpen: { value: 0 }, uT: { value: 0 } };
-    for (const [q, r] of [[s.canopy, .62], [s.frame, .45]]) { const m = this.mat({ map, roughness: r, emissive: '#ffffff', emissiveMap: map, emissiveIntensity: .16 }, 'k'), was = m.onBeforeCompile; m.onBeforeCompile = (h, R) => { was(h, R); Object.assign(h.uniforms, u); h.vertexShader = h.vertexShader.replace('#include <common>', '#include <common>\nuniform float uOpen, uT;').replace('#include <begin_vertex>', `vec3 transformed = position; { float a = abs(position.x) / 2.8, o = smoothstep(a * .62, a * .62 + .38, uOpen), air = smoothstep(.45, 1., uOpen);
-        transformed.x *= mix(.05, 1., o); transformed.y = mix(-.75 + position.y * .10 + .05 * sin(position.x * 9.), position.y, o * .6 + .4 * air); transformed.z = mix(.35 + position.z * .22 + .07 * sin(position.x * 13. + position.y * 8.), position.z, o * .5 + .5 * air); transformed.y += sin(uT * 9. + position.x * 4. + position.z * 3.) * .05 * (1. - air) * o + sin(uT * 3.1 + position.x * 3.) * .012; }`); }; const o = new THREE.Mesh(q, m); o.frustumCulled = false; g.add(o); }
+    for (const [q, r] of [[s.canopy, .62], [s.frame, .45]]) { const m = this.cloth(map, r, u); const o = new THREE.Mesh(q, m); o.frustumCulled = false; g.add(o); }
     this.kite = { g, map, u, geos: [s.canopy, s.frame] }; g.scale.setScalar(.235); this.group.add(g);
   }
   // sel: { part, id } or a set of ids; S: where you are
@@ -95,6 +102,6 @@ export class ShopModel {
 }
 // where the camera stands, in the room
 export const SHOTS = {
-  talk: { p: [-.62, 1.74, .10], to: [2.3, 1.34, .66], fov: 46 }, room: { p: [-3.4, 1.72, .5], to: [2.4, 1.15, .35], fov: 60 },
+  talk: { p: [-.42, 1.70, 1.92], to: [2.28, 1.44, 1.22], fov: 38 }, pitch: { p: [-.34, 1.68, 1.86], to: [2.28, 1.46, 1.46], fov: 40 }, you: ([u, w]) => ({ p: [u + 1.42, 1.64, w + .92], to: [u, 1.52, w - .10], fov: 32 }), room: { p: [-3.4, 1.72, .5], to: [2.4, 1.15, .35], fov: 60 },
   kite: i => ({ p: [i.home.x + .42, 1.80, -W + 3.25], to: [i.home.x + .55, 1.66, -W], fov: 46 }), board: i => ({ p: [i.home.x - .32, 1.18, W - 3.1], to: [i.home.x - .42, .96, W], fov: 42 }), harness: i => ({ p: [D - 2.05, 1.38, i.home.z + .10], to: [D, 1.10, i.home.z + .30], fov: 38 }),
 };

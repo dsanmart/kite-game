@@ -12,8 +12,7 @@ export const GOALS = [
   ['parasol', 'Over the parasol', 'Jump clean over a parasol. The one by the trampoline is a good start'],
   ['rocks', 'Rock star', 'Run up the rocks at the end of the beach and spin off the highest one'],
   ['dune', 'Dune runner', 'Run off the steep side of the dune and land a flip'],
-  ['ball', 'Keep it up', 'Join the beach ball circle and return it five times in a row'],
-  ['fives', 'Everyone’s friend', 'High five five different people'],
+  ['fives', 'Everyone’s friend', 'Say hello to five different people'],
   ['jetty', 'Clear the jetty', 'Jump over the jetty with the kite and land it'],
   ['boat', 'Ahoy', 'Jump over the anchored boat and land it'],
   ['loop', 'Send it', 'Land a megaloop'],
@@ -52,5 +51,5 @@ export class Goals {
     this.up = S.mode === 'ride' || S.mode === 'air' ? (this.up || 0) + dt : 0; if (this.up > 60) this.win('minute'); }
   // where you take off from: a wave on the reef, the wake of the barge
   at(S) { const d = shoreLine(S.pos.z) - S.pos.x - BAR.d; return { reef: !!SPOT.reef && Math.abs(d - SPOT.reef.off) < 34 && S.sy > .25, wake: !!SPOT.barge && shipWake(S.pos.x, S.pos.z, S.t) > .3 }; }
-  five(key) { this.met.add(key); if (this.met.size >= 5) this.win('fives'); }
+  greet(key) { this.met.add(key); if (this.met.size >= 5) this.win('fives'); }
 }

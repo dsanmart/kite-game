@@ -3,13 +3,13 @@
 import { SPOTS, SPOT0 } from '../spots.js';
 export let SPOT = SPOTS[SPOT0], spotId = SPOT0; let H = SPOT.shore, OPEN = H.base - 255;
 export const PERIOD = 4096, WALK = 215;                   // WALK: how far inland you can go
-export const shoreLine = z => { let x = H.base; for (const [a, k, p] of H.bends) x += a * Math.sin(z * k + p); return x; };   // repeats every 4096 m
+let lastZ = NaN, lastX = 0; export const shoreLine = z => { if (z === lastZ) return lastX; let x = H.base; for (let i = 0; i < H.bends.length; i++) { const b = H.bends[i]; x += b[0] * Math.sin(z * b[1] + b[2]); } lastZ = z; return lastX = x; };   // repeats every 4096 m. Often asked several times in a row for the same place
 const ss = (a, b, x) => { x = Math.min(1, Math.max(0, (x - a) / (b - a))); return x * x * (3 - 2 * x); }, fr = x => x - Math.floor(x), mod = (a, n) => a - n * Math.floor(a / n);
 const PZ = 170, PE = 1024;                                                // jetties: where the first one is and how far apart
 // a sandbar out at sea, one per jetty: BAR.o along from the jetty, BAR.d out from the waterline. It breaks the waves, so the water behind it is flat
 export let BAR = SPOT.bar;
 // go somewhere else. Everything that reads the spot reads it live; pictures and shaders are made again by a new World
-export function setSpot(id) { spotId = Object.hasOwn(SPOTS, id) ? id : SPOT0; SPOT = SPOTS[spotId]; H = SPOT.shore; OPEN = SPOT.isle || SPOT.bed.deep < 4 ? -1e9 : H.base - Math.max(255, SPOT.bar.d + 137, SPOT.barge ? SPOT.barge.d + 60 : 0, SPOT.bridge ? SPOT.bridge.from + SPOT.bridge.step * SPOT.bridge.n + 60 : 0); BAR = SPOT.bar; DUNE.high = SPOT.dune; for (const k in floors) delete floors[k]; return SPOT; }
+export function setSpot(id) { spotId = Object.hasOwn(SPOTS, id) ? id : SPOT0; SPOT = SPOTS[spotId]; H = SPOT.shore; lastZ = NaN; OPEN = SPOT.isle || SPOT.bed.deep < 4 ? -1e9 : H.base - Math.max(255, SPOT.bar.d + 137, SPOT.barge ? SPOT.barge.d + 60 : 0, SPOT.bridge ? SPOT.bridge.from + SPOT.bridge.step * SPOT.bridge.n + 60 : 0); BAR = SPOT.bar; DUNE.high = SPOT.dune; for (const k in floors) delete floors[k]; return SPOT; }
 export const barAt = (x, z) => { const c = PZ + PE * Math.round((z - PZ) / PE), u = (z - c - BAR.o) / BAR.long, v = (shoreLine(z) - x - BAR.d) / BAR.wide; return { u, v, k: Math.exp(-(u * u * u * u) - v * v) }; };
 // an island: metres above the sea, below -2 where there is none. Its edge wanders, its top is flat with steps down to the beach
 export function isleAt(x, z) { const I = SPOT.isle; if (!I) return -99; const c = PZ + PE * Math.round((z - PZ - I.o) / PE) + I.o, u = (z - c) / I.long, v = (shoreLine(c) - I.d - x) / I.wide, a = Math.atan2(v, u), q = Math.hypot(u, v) * (1 + .10 * Math.sin(a * 3 + 1) + .07 * Math.sin(a * 5 + 2)); if (q > 2) return -99; const sand = 3.2 * Math.exp(-q * q * q * q) - 2.4 * ss(.6, 1.5, q), r = Math.hypot(u * 1.9 + .25, v * 1.7) * (1 + .12 * Math.sin(a * 4)); return sand + (I.high - 1.2) * ss(1, .72, r) * (.9 + .1 * Math.sin(x * .11) * Math.cos(z * .09)); }

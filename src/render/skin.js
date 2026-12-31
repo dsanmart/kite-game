@@ -1,42 +1,59 @@
-// Surface of the rider: neoprene and skin on one mesh, folds that appear where a joint bends, and water that beads and dries.
-// The body's third surface channel says what is neoprene (1) and what is skin (0). The gear is all fabric and plastic.
+// Surface of the rider: skin, fabric and plastic, and water that beads and dries on them.
+import * as THREE from '../../vendor/three.module.js';
 import { sunOn, moveFace } from './light.js';
 const water = /* glsl */`
-float hB(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
-// round drops on a jittered grid: xy = slope, z = inside a drop
-vec3 beads(vec2 uv, float n, float much){ vec2 p = uv * n, i = floor(p), f = fract(p) - .5; float r0 = hB(i), r = mix(.16, .44, hB(i + 7.7)) * step(1. - much, r0); vec2 d = f - (vec2(hB(i + 3.1), hB(i + 9.2)) - .5) * .5; float k = length(d) / max(r, .001); return k < 1. ? vec3(d / max(r, .001) * sqrt(max(0., 1. - k * k * .8)), 1. - k) : vec3(0.); }`;
-// under: 1 while shorts are worn. The skin they cover is not drawn, so it can never show through
-export function wetSurface(mat, { wrinkles = null, wet, suit = false, beadsPer = 150, under = null, face = null, flex = null }) {
+// drops on a grid of cells, from a picture: which way each point leans, how high it is, and from which wetness on this drop is there
+vec3 beads(vec2 uv, float n, float much){ vec4 t = texture2D(uBeads, uv * n / 32.); return vec3((t.xy - .502) * 2., t.z) * smoothstep(1. - much, 1.02 - much, t.w); }`;
+// pores: 32 x 32 small pits and how steep the skin is round each, worked out once into a picture that repeats
+const R1 = (n, x, y, s) => { const q = Math.sin(((x + n) % n) * 12.98 + ((y + n) % n) * 78.23 + s) * 43758.5; return q - Math.floor(q); }, tile = (N, f) => { const d = new Uint8Array(N * N * 4); for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) d.set(f(x, y), (y * N + x) * 4); const t = new THREE.DataTexture(d, N, N); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.needsUpdate = true; return t; };
+const PORES = tile(256, (x, y) => { let e = .3, sx = 0, sy = 0; const px = (x + .5) / 8, py = (y + .5) / 8, ix = Math.floor(px), iy = Math.floor(py); for (let b = -1; b < 2; b++) for (let a = -1; a < 2; a++) { const rx = ix + a + R1(32, ix + a, iy + b, 0) - px, ry = iy + b + R1(32, ix + a, iy + b, 5.3) - py, q = rx * rx + ry * ry; if (q < e) { e = q; sx = rx; sy = ry; } } const t = e / .3, g = 6 * t * (1 - t); return [128 + 127 * sx * g, 128 + 127 * sy * g, 255, 255]; });
+const BEADS = tile(512, (x, y) => { const px = (x + .5) / 16, py = (y + .5) / 16, ix = Math.floor(px), iy = Math.floor(py), r = .16 + .28 * R1(32, ix, iy, 7.7), dx = px - ix - .5 - (R1(32, ix, iy, 3.1) - .5) * .4, dy = py - iy - .5 - (R1(32, ix, iy, 9.2) - .5) * .4, k = Math.hypot(dx, dy) / r, s = k < 1 ? Math.sqrt(Math.max(0, 1 - k * k * .8)) : 0; return [128 + 127 * dx / r * s, 128 + 127 * dy / r * s, k < 1 ? 255 * (1 - k) : 0, 255 * R1(32, ix, iy, 1.7)]; });
+// the sky is looked up twice, not three times: the film of water shows the same one as what is under it, and dry skin and cloth are too rough to mirror anything. Glasses do mirror it sharply
+const ONCE = `#if defined(USE_ENVMAP) && defined(RE_IndirectDiffuse) && defined(ENVMAP_TYPE_PMREM)\niblIrradiance += getIBLIrradiance(geometryNormal);\n#endif\n#if defined(USE_ENVMAP) && defined(RE_IndirectSpecular)\nif (uWet > .3 || material.metalness > .5) radiance += getIBLRadiance(geometryViewDir, geometryNormal, material.roughness); else radiance += iblIrradiance * RECIPROCAL_PI;\n#ifdef USE_CLEARCOAT\nclearcoatRadiance += radiance;\n#endif\n#endif`;
+// under: the skin the shorts cover is not drawn, so it can never show through
+export function wetSurface(mat, { wrinkles = null, wet, skin = false, beadsPer = 150, under = false, face = null, flex = null, lens = false }) {
   mat.onBeforeCompile = s => {
-    if (suit) sunOn(s, 'skin'); if (face) moveFace(s, face);
+    if (skin) sunOn(s, 'skin'); if (face) moveFace(s, face, true);
     // muscles swell when they work: round soft bumps at fixed places on the resting body
     if (flex) { Object.assign(s.uniforms, flex.u); s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nuniform vec4 uBulge[${flex.n}]; uniform float uFlex[${flex.n}];`).replace('#include <skinning_vertex>', `for (int i = 0; i < ${flex.n}; i++) { vec3 q = position - uBulge[i].xyz; transformed += objectNormal0 * uFlex[i] * exp(-dot(q, q) / (uBulge[i].w * uBulge[i].w)); }\n#include <skinning_vertex>`).replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nvec3 objectNormal0 = objectNormal;'); }
-    s.uniforms.uWet = wet; if (under) s.uniforms.uUnder = under; if (wrinkles) s.uniforms.uWrinkle = wrinkles;
-    // where a vertex hangs between two bones at an angle, the blended matrix shrinks: that is exactly where cloth bunches up
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying float vBend; varying vec3 vRest;').replace('#include <skinning_vertex>', `#include <skinning_vertex>
-      vRest = position;
-      vBend = 0.;
-      #ifdef USE_SKINNING
-      { mat3 b = mat3(boneMatX) * skinWeight.x + mat3(boneMatY) * skinWeight.y + mat3(boneMatZ) * skinWeight.z + mat3(boneMatW) * skinWeight.w; vBend = smoothstep(.012, .20, 1. - min(length(b[0]), min(length(b[1]), length(b[2])))); }
-      #endif`);
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying float vBend; varying vec3 vRest; uniform float uWet; ${under ? 'uniform float uUnder;' : ''} ${wrinkles ? 'uniform sampler2D uWrinkle;' : ''} float gSuit = 1., gFold = 0.; vec3 gBead = vec3(0.); ${water}
-float pores(vec2 p){ vec2 i = floor(p), f = fract(p); float d = 1.; for (int y = -1; y < 2; y++) for (int x = -1; x < 2; x++){ vec2 o = vec2(x, y), r = o + vec2(hB(i + o), hB(i + o + 5.3)) - f; d = min(d, dot(r, r)); } return smoothstep(.0, .30, d); }`)
-      .replace('#include <map_fragment>', `${under ? 'if (uUnder > .5 && vRest.y > -.180 && vRest.y < .135 && abs(vRest.x) < .27) discard;' : ''}
+    s.uniforms.uWet = wet; s.uniforms.uBeads = { value: BEADS }; if (skin) s.uniforms.uPores = { value: PORES }; if (wrinkles) s.uniforms.uWrinkle = wrinkles; if (face) s.uniforms.uEyeY = face.eyeY;
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vRest;').replace('#include <skinning_vertex>', `#include <skinning_vertex>
+      vRest = position;`);
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vRest; uniform float uWet; uniform sampler2D uBeads; ${wrinkles ? 'uniform sampler2D uWrinkle;' : ''} ${skin ? 'uniform sampler2D uPores;' : ''} ${face ? 'uniform vec4 uFace; uniform float uEyeY; float gLine = 0.;' : ''} const float gCloth = ${skin ? '0.' : '1.'}; vec3 gBead = vec3(0.); ${water}`)
+      .replace('#include <map_fragment>', `${under ? 'if (vRest.y > -.198 && vRest.y < .135 && abs(vRest.x) < .27) discard;' : ''}
       #include <map_fragment>
-      ${suit ? 'gSuit = texture2D(aoMap, vMapUv).b;' : ''} gBead = (beads(vMapUv, ${beadsPer.toFixed(1)}, uWet * .40) + beads(vMapUv + .37, ${(beadsPer * 2.1).toFixed(1)}, uWet * .45) * .7) * mix(.45, 1., gSuit);
-      ${wrinkles ? 'vec3 wr = texture2D(uWrinkle, vMapUv).xyz; gFold = vBend * gSuit; diffuseColor.rgb *= 1. - (1. - wr.b) * .55 * gFold;' : ''}
-      diffuseColor.rgb *= mix(1., ${suit ? 'mix(.94, .74, gSuit)' : '.80'}, uWet);                    // wet cloth is darker`)
+      if (uWet > .08) gBead = (beads(vMapUv, ${beadsPer.toFixed(1)}, uWet * ${lens ? '.20' : '.40'}) ${skin ? '' : `+ beads(vMapUv + .37, ${(beadsPer * 2.1).toFixed(1)}, uWet * ${lens ? '.16' : '.45'}) * .7`}) * mix(.24, 1., gCloth);
+      ${lens ? 'gBead *= step(.5, texture2D(metalnessMap, vMapUv).b);' : ''}
+      ${wrinkles ? 'vec3 wr = texture2D(uWrinkle, vMapUv).xyz;' : ''}
+      // and under the hairs of the brow the skin is darker: without that they look plucked
+      // lines that come with an expression: round the eyes and mouth in a smile, between the brows in effort, across the forehead in surprise
+      ${face ? 'if (vRest.y > uEyeY - .11 && vRest.z > .04) { float h = vRest.y - uEyeY; gLine = clamp(h < .009 ? uFace.x : h < .034 && abs(vRest.x) < .016 ? uFace.y : h > .034 ? uFace.z : 0., 0., 1.); diffuseColor.rgb *= mix(vec3(1.), vec3(1., .90, .86) * (.35 + .65 * max(wr.b, .62)), gLine * .38 * step(wr.b, .985)); float bx = abs(vRest.x) - .036, by = h - .0226 + 5.5 * bx * bx - .075 * bx, bw = .0042 - .055 * max(bx, 0.); diffuseColor.rgb *= 1. - .46 * smoothstep(bw + .0022, bw - .0022, abs(by)) * smoothstep(.024, .017, abs(bx)); }' : ''}
+      diffuseColor.rgb *= mix(1., ${skin ? '.94' : '.80'}, uWet);                    // wet cloth is darker`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
-      roughnessFactor = clamp(mix(roughnessFactor * mix(1., 1.18, gSuit), roughnessFactor * mix(.92, .66, gSuit), uWet) - gBead.z * .25, .06, 1.);`)
+      roughnessFactor = clamp(mix(roughnessFactor * ${skin ? '1.' : '1.18'}, roughnessFactor * ${skin ? '.72' : '.62'}, uWet) - gBead.z * ${skin ? '.10' : '.25'}, ${skin ? '.42' : '.06'}, 1.);${skin || lens ? '' : '\n      if (texelRoughness.b < .5) roughnessFactor = max(roughnessFactor, mix(.84, .60, uWet) - .30 * gBead.z);      // neoprene and cloth are matt, wet or dry: only the drops on them glint'}`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
       #ifdef USE_NORMALMAP_TANGENTSPACE
-      { ${wrinkles ? 'mapN.xy += (wr.xy * 2. - 1.) * 2.3 * gFold;' : ''} ${suit ? 'float nearby = (1. - gSuit) * smoothstep(1.3, .45, length(vViewPosition)); if (nearby > .01) { vec2 q = vNormalMapUv * 1500.; float e = .22, a = pores(q); mapN.xy += vec2(pores(q + vec2(e, 0.)) - a, pores(q + vec2(0., e)) - a) * -.13 * nearby; }' : ''} mapN.xy += gBead.xy * .42; normal = normalize(tbn * mapN); }
+      { ${wrinkles ? 'mapN.xy += (wr.xy * 2. - 1.) * ' + (face ? '1.9 * gLine' : '0.') + ';' : ''} ${skin ? 'float nearby = smoothstep(1.3, .45, length(vViewPosition)); if (nearby > .01) { mapN.xy += (texture2D(uPores, vNormalMapUv * 46.875).xy - .502) * .22 * nearby; }' : ''} mapN.xy += gBead.xy * ${skin ? '.26' : '.42'}; normal = normalize(tbn * mapN); }
       #endif`)
-      .replace('#include <clearcoat_normal_fragment_maps>', '#include <clearcoat_normal_fragment_maps>\nclearcoatNormal = normalize(mix(nonPerturbedNormal, normal, .85));')   // the film of water follows every fold
+      .replace('#include <clearcoat_normal_fragment_maps>', `#include <clearcoat_normal_fragment_maps>\n#ifdef USE_CLEARCOAT\nclearcoatNormal = normalize(mix(nonPerturbedNormal, normal, ${skin ? '.45' : '.85'}));\n#endif`)   // the film of water follows every fold
       .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>
-      ${suit ? 'gSkin = 1. - gSuit; gThin = gSkin * smoothstep(.055, .085, abs(vRest.x)) * step(.76, vRest.y) + gSkin * .35 * step(.5, abs(vRest.x));' : ''}
-      material.clearcoat *= mix(.10, 1., uWet) * mix(.20, 1., gSuit); material.clearcoat = saturate(material.clearcoat + gBead.z * .6 * uWet);`)
+      ${skin ? 'gSkin = 1.;' : ''}
+      // thin lids would glow red all the way round the eye
+      ${face ? '{ vec2 e = vec2(abs(vRest.x) - .0300, vRest.y - uEyeY - .0050) / vec2(.029, .0205); float d2 = dot(e, e), rim = exp(-d2 * d2) * step(.05, vRest.z); gSkin *= 1. - .85 * rim; float lum = max(dot(material.diffuseColor, vec3(.30, .55, .15)), .150); material.diffuseColor = mix(material.diffuseColor, lum * vec3(1.29, 1.06, .85), .95 * rim); }' : ''}
+      ${skin ? 'gThin = gSkin * smoothstep(.077, .088, abs(vRest.x)) * step(.76, vRest.y) * .15;' : ''}
+      ${skin ? 'material.specularColor *= 1.05; material.specularF90 *= .55;' : ''}
+      #ifdef USE_CLEARCOAT
+      material.clearcoat *= ${skin ? '(.05 + .55 * smoothstep(.52, .38, roughnessFactor)) * mix(.40, 1., uWet)' : 'mix(.10, 1., uWet)'}; material.clearcoat = saturate(material.clearcoat + gBead.z * ${skin ? '.2' : '.6'} * uWet);
+      #endif`)
+      // shadow, roughness and metal are three channels of one picture: read it once
+      .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = metalness;\n#ifdef USE_METALNESSMAP\nmetalnessFactor *= texelRoughness.b;\n#endif').replace('#include <aomap_fragment>', THREE.ShaderChunk.aomap_fragment.replace('texture2D( aoMap, vAoMapUv )', 'texelRoughness'))
+      .replace('#include <lights_fragment_maps>', lens ? '#include <lights_fragment_maps>' : ONCE)
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
-      ${suit ? 'reflectedLight.indirectDiffuse *= mix(vec3(1.), vec3(1.04, .985, .96), 1. - gSuit);' : ''}`);
-  }; mat.customProgramCacheKey = () => `wet${wrinkles ? 1 : 0}${suit ? 1 : 0}${beadsPer}${under ? 'u' : ''}${face ? 'f' : ''}${flex ? 'x' : ''}`; return mat;
+      ${skin ? 'reflectedLight.directSpecular *= gShy;' : ''}
+      ${skin || lens ? '' : 'reflectedLight.indirectDiffuse += irradiance * vec3(.045, .046, .050) * pow(1. - saturate(dot(normal, geometryViewDir)), 3.);'}      // the short pile of the cloth catches light where it turns away
+      #ifdef USE_CLEARCOAT
+      ${skin ? 'clearcoatSpecularDirect *= gShy;' : ''}
+      #endif
+      ${skin ? '{ float down = .5 - .5 * dot(normal, (viewMatrix * vec4(0., 1., 0., 0.)).xyz); reflectedLight.indirectDiffuse *= vec3(1.14, .985, .88) * (1.22 + .85 * down); }' : ''}      // skin in the shade stays warm: the light that comes out of it has been under the surface`);
+  }; mat.customProgramCacheKey = () => `wet${wrinkles ? 1 : 0}${skin ? 1 : 0}${beadsPer}${under ? 'u' : ''}${face ? 'f' : ''}${flex ? 'x' + flex.n : ''}${lens ? 'l' : ''}`; return mat;
 }

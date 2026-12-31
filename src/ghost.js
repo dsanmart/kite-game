@@ -6,7 +6,8 @@ const KEY = 'levante-ghost-', b64 = a => { const u = new Uint8Array(a.buffer, a.
 const un = s => { const b = atob(s), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return new Float32Array(u.buffer); };
 const A = (a, b, f) => { let d = (b - a) % 6.283185307; if (d > Math.PI) d -= 6.283185307; if (d < -Math.PI) d += 6.283185307; return a + d * f; };
 export class Ghost {
-  constructor(store = globalThis.localStorage) { this.store = store; this.rec = null; this.run = null; }
+  constructor(store) { if (store === undefined) try { store = globalThis.localStorage; } catch { store = null; } this.store = store;   // a browser may forbid even looking
+    this.rec = null; this.run = null; }
   // a heat begins: fetch the best one from here, start writing down this one
   start() { this.run = { f: [], marks: [], n: 0 }; this.rec = null; try { const o = JSON.parse(this.store?.getItem(KEY + spotId) || 'null'); if (o?.v === 1 && o.f) { const f = un(o.f); if (f.length >= N * 20 && f.length % N === 0 && f.every(Number.isFinite)) this.rec = { f, marks: o.marks || [], total: o.total || 0 }; } } catch { this.rec = null; } return !!this.rec; }
   // t: seconds since the start, total: points so far

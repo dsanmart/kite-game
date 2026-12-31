@@ -19,7 +19,7 @@ export class Waves {
     }
     let sum = 0; for (const w of list) sum += w.k * w.a;
     const steep = Math.min(.78, sum) / sum;                       // total steepness below 1 so crests never self-cross
-    for (const w of list) w.q = steep;
+    for (const w of list) { w.q = steep; const wa = w.k * w.a; w.sx = w.q * w.a * w.dx; w.sz = w.q * w.a * w.dz; w.aw = w.a * w.w; w.ax = w.a * w.w * w.dx; w.az = w.a * w.w * w.dz; w.nx = w.dx * wa; w.nz = w.dz * wa; w.ny = w.q * wa; }
     this.list = list;
   }
   // displaced point for the flat grid point (gx,gz)
@@ -34,13 +34,13 @@ export class Waves {
   }
   // water surface at a world position: height, normal and vertical speed
   at(x, z, t, out = {}, maxK = 9) {
-    let gx = x, gz = z;
-    for (let i = 0; i < 3; i++) { const d = this.displace(gx, gz, t, maxK); gx += x - d.x; gz += z - d.z; }
+    const L = this.list, N = L.length; let gx = x, gz = z;
+    // which flat point ends up here? Only the sideways push is needed for that, so this is displace() without the height
+    for (let i = 0; i < 3; i++) { const f0 = waveFade(gx, gz); let dx = gx, dz = gz; if (f0) { let px = 0, pz = 0; for (let j = 0; j < N; j++) { const w = L[j]; if (w.k > maxK) break; const s = Math.sin(w.k * (w.dx * gx + w.dz * gz) - w.w * t + w.p); px -= w.sx * s; pz -= w.sz * s; } const f1 = Math.min(1, f0); dx = gx + px * f1; dz = gz + pz * f1; } gx += x - dx; gz += z - dz; }
     let y = 0, nx = 0, nz = 0, ny = 1, vy = 0, vx = 0, vz = 0;
-    for (const w of this.list) { if (w.k > maxK) break;
-      const f = w.k * (w.dx * gx + w.dz * gz) - w.w * t + w.p, c = Math.cos(f), s = Math.sin(f), wa = w.k * w.a;
-      y += w.a * c; vy += w.a * w.w * s; vx += w.a * w.w * w.dx * c; vz += w.a * w.w * w.dz * c;
-      nx += w.dx * wa * s; nz += w.dz * wa * s; ny -= w.q * wa * c;
+    for (let j = 0; j < N; j++) { const w = L[j]; if (w.k > maxK) break;
+      const f = w.k * (w.dx * gx + w.dz * gz) - w.w * t + w.p, c = Math.cos(f), s = Math.sin(f);
+      y += w.a * c; vy += w.aw * s; vx += w.ax * c; vz += w.az * c; nx += w.nx * s; nz += w.nz * s; ny -= w.ny * c;
     }
     const f0 = waveFade(gx, gz); if (f0 !== 1) { y *= f0; vy *= f0; vx *= f0; vz *= f0; nx *= f0; nz *= f0; ny = 1 + (ny - 1) * f0; }
     if (SPOT.barge) { const h = shipWake(gx, gz, t); if (h) { const e = .4, hx = (shipWake(gx + e, gz, t) - h) / e, hz = (shipWake(gx, gz + e, t) - h) / e; y += h; nx -= hx; nz -= hz; vy -= hz * SPOT.barge.v; } }

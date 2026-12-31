@@ -12,18 +12,16 @@ for s in 'lr': PAR.update({f'clavicle_{s}': 'spine_03', f'upperarm_{s}': f'clavi
 CHILD = {f'{a}_{s}': f'{b}_{s}' for s in 'lr' for a, b in (('clavicle', 'upperarm'), ('upperarm', 'lowerarm'), ('lowerarm', 'hand'), ('thigh', 'calf'), ('calf', 'foot'))}
 # name: recording, from, to (seconds), kind.   cycle = one gait cycle found inside the window, loop = a long loop, once = played through
 CLIPS = {
- 'idle': ('139_02', .3, 7.7, 'loop'), 'wait': ('137_28', 14., 26., 'loop'), 'waitF': ('137_23', 17., 30., 'loop'), 'waitM': ('137_41', 17., 37., 'loop'), 'stand': ('111_28', 5., 15.5, 'loop'),
- 'walk': ('35_01', 0, 3., 'cycle'), 'walkF': ('137_38', 5., 12., 'cycle'), 'walkM': ('137_42', 4., 14., 'cycle'), 'stroll': ('91_29', 4., 16., 'cycle'), 'jog': ('35_17', 0, 1.4, 'cycle'), 'run': ('09_06', 0, 1.2, 'cycle'), 'back': ('111_01', 1.3, 7., 'cycle'), 'carry': ('113_26', 2., 9., 'cycle'),
- 'turnL': ('69_16', 1., 8.4, 'spin'), 'turnR': ('69_18', 1., 8., 'spin'),
- 'startRun': ('104_53', .75, 2.2, 'once'), 'stopRun': ('104_56', .75, 2.7, 'once'), 'skid': ('127_05', .35, 2.4, 'once'), 'stopWalk': ('16_33', .8, 2.3, 'once'),
- 'jump': ('16_01', .6, 2.6, 'once'), 'jumpRun': ('75_02', .2, 1.6, 'once'), 'drop': ('82_03', 11.5, 15., 'once'), 'leapOff': ('82_02', 9.6, 14., 'once'), 'hop': ('133_03', 5.6, 7.6, 'once'),
- 'flip': ('87_03', .85, 2., 'once'), 'sideflip': ('90_08', 1.35, 2.7, 'once'), 'handspring': ('90_11', 0, 1.2, 'once'), 'cartwheel': ('49_06', 1.1, 3.6, 'once'), 'cartflip': ('88_05', 0, 1.25, 'once'), 'spin360': ('91_60', .8, 2.5, 'once'),
- 'fallFront': ('90_16', 2.5, 4.4, 'once'), 'slip': ('90_17', 2.5, 4.2, 'once'), 'upFront': ('140_01', 1.5, 6., 'once'), 'upBack': ('140_08', 2.2, 6.6, 'once'), 'stumble': ('22_12', 0, 1.6, 'once'), 'trip': ('104_13', .9, 3.2, 'once'),
+ 'walk': ('35_01', 0, 3., 'cycle'), 'walkF': ('137_38', 5., 12., 'cycle'), 'walkM': ('137_42', 4., 14., 'cycle'), 'stroll': ('91_29', 3.6, 8., 'cycle'), 'jog': ('35_17', 0, 1.4, 'cycle'), 'run': ('09_06', 0, 1.2, 'cycle'), 'back': ('111_01', 1.3, 7., 'cycle'), 'carry': ('113_26', 2., 9., 'cycle'),
+ 'stopRun': ('104_56', .75, 2.7, 'once'), 'brake': ('143_02', .22, 1.6, 'once'),
+ 'jump': ('16_01', .6, 2.6, 'once'), 'jumpRun': ('75_02', .2, 1.6, 'once'), 'leapOff': ('82_02', 9.6, 14., 'once'),
+ 'flip': ('87_03', .85, 2., 'once'), 'spin360': ('91_60', .8, 2.5, 'once'),
+ 'fallFront': ('90_16', 2.5, 4.4, 'once'), 'upFront': ('140_01', 1.5, 6., 'once'), 'upBack': ('140_08', 2.2, 6.6, 'once'),
  'climb': ('13_33', 1.9, 6.2, 'cycle'), 'crawl': ('126_10', 1., 10., 'cycle'), 'breast': ('125_01', 9., 26., 'cycle'),
- 'talk': ('19_08', .8, 16.6, 'loop'), 'listen': ('18_08', 1., 16.6, 'loop'), 'wave': ('143_25', .3, 5.4, 'once'), 'hello': ('141_16', 0, 2.5, 'once'), 'shake': ('79_06', .4, 4.9, 'once'), 'five': ('141_22', .5, 1.6, 'once'), 'laugh': ('79_70', .5, 6., 'once'), 'happy': ('79_69', .5, 6.6, 'once'), 'cheer': ('80_43', .5, 7.6, 'once'), 'shrug': ('111_25', .1, 2.5, 'once'), 'point': ('13_26', 1., 6., 'once'), 'yawn': ('141_13', 0, 3.1, 'once'), 'stretch': ('114_10', 40., 53., 'once'),
- 'sitSand': ('82_05', .5, 12.6, 'loop'), 'sitSand2': ('82_05', 13.5, 18.6, 'loop'), 'sitChair': ('18_12', .3, 10., 'loop'), 'sitDown': ('143_18', .5, 2.4, 'once'), 'sitUp': ('143_18', 2.4, 3.8, 'once'), 'stool': ('13_01', 13.4, 17.6, 'loop'),
- 'lie': ('140_08', 0, 1.9, 'loop'), 'sitHug': ('140_08', 2.0, 2.9, 'loop'), 'drink': ('79_40', .9, 7., 'once'), 'sip': ('13_09', .3, 8.6, 'loop'), 'dance': ('113_04', .4, 7.8, 'loop'), 'dance2': ('111_05', .3, 7.6, 'loop'), 'dance3': ('141_12', .5, 4.4, 'loop'), 'salsa': ('60_01', 8.6, 18.4, 'loop'), 'film': ('79_78', 1.6, 9.6, 'loop'), 'phone': ('79_36', .6, 4.3, 'once'), 'pickUp': ('137_27', 4.6, 7.8, 'once'), 'putDown': ('69_68', 1.9, 4.4, 'once'), 'throw': ('79_92', .9, 3.0, 'once'), 'catch': ('124_09', 11., 17., 'once'),
- 'board': ('134_02', 0, 2.2, 'loop'), 'boardL': ('134_15', 0, 2.1, 'once'), 'boardR': ('134_03', 0, 2.9, 'once'), 'boardJump': ('134_05', .8, 2.75, 'once') }
+ 'talk': ('19_08', .8, 16.6, 'loop'), 'listen': ('18_08', 1., 16.6, 'loop'), 'wave': ('143_25', .3, 5.4, 'once'), 'slapA': ('20_11', .3, 1.9, 'pair'), 'slapB': ('21_11', .3, 1.9, 'pair'), 'happy': ('79_69', .5, 6.6, 'once'), 'cheer': ('80_43', .5, 7.6, 'once'), 'shrug': ('111_25', .1, 2.5, 'once'), 'stretch': ('114_10', 40., 53., 'once'),
+ 'sitSand': ('82_05', .5, 12.6, 'loop'), 'sitSand2': ('82_05', 13.5, 18.6, 'loop'), 'sitChair': ('18_12', .3, 10., 'loop'),
+ 'lie': ('140_08', 0, 1.9, 'loop'), 'drink': ('79_40', .9, 7., 'once'), 'sip': ('13_09', .3, 8.6, 'loop'), 'dance': ('113_04', .4, 7.8, 'loop'), 'dance2': ('111_05', .3, 7.6, 'loop'), 'film': ('79_78', 1.6, 9.6, 'loop'), 'putDown': ('69_68', 1.9, 4.4, 'once')
+ }
 # ---- small rotation toolbox, w last
 def m2q(R):
     w = np.sqrt(np.maximum(0, 1 + R[..., 0, 0] + R[..., 1, 1] + R[..., 2, 2])) / 2; x = np.sqrt(np.maximum(0, 1 + R[..., 0, 0] - R[..., 1, 1] - R[..., 2, 2])) / 2; y = np.sqrt(np.maximum(0, 1 - R[..., 0, 0] + R[..., 1, 1] - R[..., 2, 2])) / 2; z = np.sqrt(np.maximum(0, 1 - R[..., 0, 0] - R[..., 1, 1] + R[..., 2, 2])) / 2
@@ -72,7 +70,7 @@ def make(name, rec, t0, t1, kind):
         if not still and not swim:                                                 # long walks go up and down the room: take a straight stretch
             v = np.gradient(root[:, [0, 2]], axis=0) * 30; sp = np.linalg.norm(v, axis=1); L = min(n, 66); best = None
             for i in range(0, max(1, n - L + 1), 3):
-                w = slice(i, i + L); d = root[min(n - 1, i + L - 1)] - root[i]; st = np.linalg.norm(d[[0, 2]]) / (np.sum(sp[w]) / 30 + 1e-6); q = st + .15 * np.linalg.norm(d[[0, 2]]) / L * 30 - .6 * np.std(np.unwrap(face[w]))
+                w = slice(i, i + L); d = root[min(n - 1, i + L - 1)] - root[i]; st = np.linalg.norm(d[[0, 2]]) / (np.sum(sp[w]) / 30 + 1e-6); q = st + .15 * np.linalg.norm(d[[0, 2]]) / L * 30 - .6 * np.std(np.unwrap(face[w])) - (0 if name == 'back' else 2 * abs(np.angle(np.mean(np.exp(1j * (face[w] - np.arctan2(d[0], d[2])))))))      # and nobody walks sideways
                 if best is None or q > best[0]: best = (q, i, d)
             i, d = best[1], best[2]; Q, root, face = Q[i:i + L], root[i:i + L], face[i:i + L]; n = len(Q); a = np.arctan2(d[0], d[2]); a = np.unwrap(face).mean() if name == 'back' else a
         Q, root = turn_all(Q, root, a, root[0] * [1, 0, 1]); P = fk(Q, root); lo, hi = (30, 110) if swim else (18, 48) if name in ('walk', 'walkF', 'walkM', 'stroll', 'back', 'carry') else (12, 26); best = None
@@ -84,13 +82,20 @@ def make(name, rec, t0, t1, kind):
         for f in range(T): d = m2q(q2m(Q[i]) @ np.swapaxes(q2m(E), -1, -2)); Q2[f] = m2q(q2m(nl(np.array([[0, 0, 0, 1.]] * len(B)), d, w[f, 0])) @ q2m(Q[seg][f]))
         r = root[seg] - root[i] * [1, 0, 1]; d = root[i + T] - root[i]; v = d * 30 / T; tt = np.arange(T)[:, None] / T; r = r - tt * d * [1, 1, 1]; Q, root = Q2, r; info['speed'] = float(np.linalg.norm(v[[0, 2]])) * (-1 if name == 'back' else 1); root[:, [0, 2]] -= root[:, [0, 2]].mean(0)
         P = fk(Q, root); z = P[:, ix['ball_l'], 2] - P[:, ix['pelvis'], 2]; k0 = int(np.argmax(z * np.sign(info['speed'] or 1))) if not swim else 0; Q, root = np.roll(Q, -k0, 0), np.roll(root, -k0, 0)      # every gait starts with the left foot in front
+        if not swim:                                                               # hips square to where they go on average, head to the front: people in a recording look around
+            F = lambda b: np.arctan2(*(q2m(Q[:, ix[b]])[:, [0, 2], 2].mean(0))); off = F('pelvis') if name != 'back' else 0; Q = m2q(yaw(-off) @ q2m(Q))
+            chest = F('spine_03')
+            for b in ('spine_02', 'spine_03') + tuple(x + g for x in ('clavicle_', 'upperarm_', 'lowerarm_', 'hand_') for g in 'lr'): Q[:, ix[b]] = m2q(yaw(-chest * (.5 if b == 'spine_02' else 1)) @ q2m(Q[:, ix[b]]))
+            for b in ('neck_01', 'head'): Q[:, ix[b]] = m2q(yaw(-F(b)) @ q2m(Q[:, ix[b]]))
         vw = np.zeros((T, 3)); vw[:, 2] = info['speed']; C = {}
         for s in 'lr': P = fk(Q, root); f = P[:, ix['ball_' + s]]; q = (np.roll(f, -1, 0) - np.roll(f, 1, 0)) * 15 + vw; C[s] = (np.linalg.norm(q, axis=1) < (.75 if abs(info['speed']) < 2.2 else 1.6)) & (f[:, 1] - f[:, 1].min() < .06)
     else:
         a0 = np.unwrap(face); a = np.median(a0) if kind == 'loop' else a0[0]
         if kind == 'spin':                                                         # stepping round on the spot: take the turning out and remember how fast it was
             k = np.polyfit(np.arange(n), a0, 1); info['turn'] = float(k[0] * 30); Y = yaw(-(np.polyval(k, np.arange(n)))); Q = m2q(Y[:, None] @ q2m(Q)); c = root.mean(0) * [1, 0, 1]; root = (Y @ (root - c)[..., None])[..., 0]; kind = 'loop'
-        else: Q, root = turn_all(Q, root, a, (root.mean(0) if kind == 'loop' else root[0]) * [1, 0, 1])
+        else:
+            if kind == 'pair': d = root[-1] - root[0]; a = np.arctan2(d[0], d[2])            # two people on one clock, both turned to where they walk
+            Q, root = turn_all(Q, root, a, (root.mean(0) if kind == 'loop' else root[0]) * [1, 0, 1])
         if kind == 'loop':
             if name.startswith(('dance', 'salsa', 'board')): k = np.arange(n)[:, None]; root = root - np.concatenate([np.polyval(np.polyfit(k[:, 0], root[:, c], 1 if name == 'board' else 3), k) * (c != 1) for c in range(3)], 1)   # stay on the spot
             P = fk(Q, root); X = min(14, n // 5); best = None; q = max(1, n // (6 if n < 90 else 3))
@@ -122,7 +127,7 @@ def make(name, rec, t0, t1, kind):
             else: k += 1
         for k, e in run:
             if e - k > 2: slide0.append(np.linalg.norm(np.ptp(P[k:e, ix['ball_' + s]] + np.stack([np.zeros(e - k), np.zeros(e - k), np.arange(k, e) * vz], 1), axis=0)[[0, 2]]))
-    info['slide'] = float(max(slide0, default=0)); info['loop'] = kind != 'once'; info['foot'] = round(float(np.percentile(P[:, [ix['ball_l'], ix['ball_r']], 1].min(1), 5)), 3); return Q, root, info
+    info['slide'] = float(max(slide0, default=0)); info['loop'] = kind not in ('once', 'pair'); info['foot'] = round(float(np.percentile(P[:, [ix['ball_l'], ix['ball_r']], 1].min(1), 5)), 3); return Q, root, info
 if __name__ == '__main__':
     only = os.environ.get('ONLY'); names = only.split(',') if only else list(CLIPS); head, blob, rep = [], [], {}
     from concurrent.futures import ProcessPoolExecutor

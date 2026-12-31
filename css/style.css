@@ -8,7 +8,7 @@ button,input,select{font:inherit;color:inherit}
 kbd{font:600 .86em/1 var(--f);display:inline;padding:.24em .5em .28em;border:1.5px solid currentColor;border-radius:5px;margin-inline:.05em}
 
 /* in-game display */
-#hud{position:fixed;inset:0;pointer-events:none;opacity:0;transition:opacity .4s;text-shadow:0 1px 10px #0b2030a0}
+#hud{position:fixed;inset:0;pointer-events:none;opacity:0;transition:opacity .4s;text-shadow:0 1px 2px #0b2030b0,0 1px 11px #0b2030d0}
 #hud.on{opacity:1}
 #hud b{font-size:44px;line-height:1;font-weight:600;font-variant-numeric:tabular-nums}
 #hud span{font-size:16px;margin-left:6px;opacity:.85}
@@ -31,7 +31,7 @@ kbd{font:600 .86em/1 var(--f);display:inline;padding:.24em .5em .28em;border:1.5
 @keyframes in{from{transform:translateY(14px);opacity:0}}
 #hint{position:fixed;left:50%;top:clamp(76px,11vh,120px);transform:translateX(-50%);width:min(720px,calc(100% - 32px));padding:9px 18px 11px;background:#14202cc9;border-radius:10px;text-align:center;opacity:0;transition:opacity .3s;pointer-events:none;visibility:hidden}
 .nw{white-space:nowrap}#hint.on{opacity:1;visibility:visible}#hint p{font-size:19px;line-height:1.4;text-wrap:balance}#hint small{color:var(--sun);font-size:15px}
-#rec{position:fixed;left:28px;top:24px;font-size:28px;font-weight:600;display:none;text-shadow:0 1px 10px #0b2030a0}#rec span{display:block;font-size:16px;font-weight:500}#rec.on{display:block}
+#rec{position:fixed;left:28px;top:24px;font-size:28px;font-weight:600;display:none;text-shadow:0 1px 2px #0b2030b0,0 1px 11px #0b2030d0}#rec span{display:block;font-size:16px;font-weight:500}#rec.on{display:block}
 
 /* where the wind goes, seen from the camera; and the map with upwind at the top */
 #wind{position:absolute;left:calc(50% + var(--w) / 2 + 26px);bottom:22px;display:flex;flex-direction:column;align-items:center;gap:3px;width:84px;text-align:center}
@@ -41,6 +41,7 @@ kbd{font:600 .86em/1 var(--f);display:inline;padding:.24em .5em .28em;border:1.5
 body.play #map{pointer-events:auto}#mapc{position:static;display:block;width:100%;height:auto;aspect-ratio:1;border-radius:10px;box-shadow:0 0 0 1.5px #ffffff59}
 #map:hover #mapc{box-shadow:0 0 0 2.5px #fff}#map .st{display:grid;grid-template-columns:1fr;gap:0;margin:7px 2px 0!important;white-space:nowrap;opacity:1!important;text-align:left}#hud #map b{font-size:20px;line-height:1.15;grid-column:1/-1}#hud #map .st span{font-size:15px;margin:0;line-height:1.3;opacity:.95}
 #hud #map #mapup.low{color:#ffd1a0}#map.off #mapc{display:none}#map.off{pointer-events:none}
+body:not(.moment) #win,body:not(.moment) #wind,body:not(.moment) #map{transition:opacity .7s}body.hand #win,body.hand #wind,body.hand #map{opacity:.24}body.hand #map:hover{opacity:1}
 #log{background:#0f2230e8;gap:18px}.logw{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:20px 56px;flex:1;min-height:0;width:100%;max-width:1240px;margin:0 auto}.logw>div{display:flex;flex-direction:column;min-height:0}#log h2{margin-bottom:6px}#log nav{width:100%;max-width:1240px;margin:0 auto}
 #logsum,#logturn{color:var(--sun);font-size:19px}#logsum:empty,#logturn:empty{display:none}#lognone{font-size:20px;max-width:34ch;margin-top:6px}#loglist{list-style:none;padding:0;margin-top:14px;overflow:auto;flex:1;scrollbar-color:#ffffff60 transparent}
 #loglist li{display:grid;grid-template-columns:32px minmax(0,1fr) auto;gap:0 10px;align-items:baseline;padding:9px 8px 10px 0;border-top:1px solid #ffffff30}#loglist li:hover{background:#ffffff12}#loglist .no{color:var(--sun);font-weight:600;text-align:center;font-variant-numeric:tabular-nums}#loglist .nm{font-size:21px;font-weight:600}#loglist .pt{font-size:21px;font-variant-numeric:tabular-nums}#loglist .in{grid-column:2/-1;opacity:.85}#loglist .bad .nm,#loglist .bad .pt{font-weight:500;color:#ffd1c0;font-size:19px}
@@ -93,7 +94,7 @@ body.phone #phone{position:fixed;inset:0;display:flex;align-items:flex-end;paddi
 
 /* in the air the lesson moves aside, so that you can see where you are going */
 body.up #hint{left:28px;transform:none;top:96px;width:min(300px,34vw);text-align:left}
-#next{font-size:17px;margin-top:8px;color:var(--sun);max-width:230px;margin-left:auto}#next:empty,#slots:empty{display:none}
+#next{font-size:17px;margin-top:8px;color:#ffd27a;max-width:230px;margin-left:auto}#next:empty,#slots:empty{display:none}
 #slots{display:flex;gap:5px;justify-content:flex-end;margin-top:9px}#slots i{font-style:normal;font-size:16px;font-weight:600;font-variant-numeric:tabular-nums;min-width:50px;text-align:center;padding:3px 6px 4px;border-radius:5px;background:#14202c99}#slots i.on{background:var(--cream);color:var(--navy);text-shadow:none}
 @media(max-width:640px){body.up #hint{left:50%;transform:translateX(-50%);top:auto;width:calc(100% - 32px)}#slots i{min-width:0;font-size:13px}}
 body.level #hud #map #mapup{visibility:hidden}
@@ -120,3 +121,6 @@ body.level #hud #map #mapup{visibility:hidden}
 @media(max-height:680px){#menu{gap:12px;padding-top:18px;padding-bottom:18px}#menu h1{font-size:60px}#menu button{padding:8px 14px 9px;font-size:18px}#menu fieldset span{padding:5px 11px 6px}}@media(max-height:520px){#menu{gap:8px}#menu h1{font-size:40px}}
 /* choosing a spot: the picture dips to dark while the next one is built */
 #spot{flex-wrap:wrap}#spot small,#day small{display:block;margin:0;font-size:14px;font-weight:500;opacity:.8;line-height:1.1}#spot span{line-height:1.15}#c{transition:opacity .35s}body.away #c{opacity:.08}body.away #menu .row,body.away #nav{pointer-events:none;opacity:.5}
+/* a moment with somebody: nothing on the screen but the two of you and what you say */
+#win,#wind,#map,#hint,.tl,.tr,#next{transition:opacity .3s}body.moment #win,body.moment #wind,body.moment #map,body.moment #hint,body.near #hint,body.said #hint,body.moment #act,body.moment .tl,body.moment .tr,body.moment #next,body.moment #pops{opacity:0!important;pointer-events:none}
+#say.me{background:var(--navy);color:var(--cream)}
